@@ -1,0 +1,78 @@
+export type WalletType = "ewallet" | "bank" | "cash";
+export type LenderKind = "bnpl" | "cash_loan" | "credit_line";
+export type Frequency = "15d" | "30d" | "monthly";
+
+export type Wallet = {
+  id: string;
+  name: string;
+  type: WalletType;
+  balance_centavos: number;
+  archived: boolean;
+};
+
+export type Lender = { id: string; name: string; kind: LenderKind };
+
+export type Utang = {
+  id: string;
+  lender_id: string;
+  title: string;
+  principal_centavos: number;
+  total_payable_centavos: number;
+  installment_count: number;
+  frequency: Frequency;
+  start_date: string;
+  first_due_date: string;
+  status: "active" | "paid_off";
+};
+
+export type Installment = {
+  id: string;
+  utang_id: string;
+  seq: number;
+  due_date: string;
+  amount_centavos: number;
+  paid_at: string | null;
+  paid_from_wallet_id: string | null;
+  status: "upcoming" | "paid";
+};
+
+export type Allowance = {
+  id: string;
+  wallet_id: string;
+  name: string;
+  amount_centavos: number;
+  schedule_days: number[];
+  next_date: string;
+};
+
+export const DEFAULT_WALLETS: { name: string; type: WalletType }[] = [
+  { name: "GoTyme", type: "bank" },
+  { name: "MariBank", type: "bank" },
+  { name: "GCash", type: "ewallet" },
+  { name: "RCBC", type: "bank" },
+  { name: "Cash", type: "cash" },
+];
+
+export const DEFAULT_LENDERS: { name: string; kind: LenderKind }[] = [
+  { name: "TikTok Shop PayLater", kind: "bnpl" },
+  { name: "GCash GLoan", kind: "cash_loan" },
+  { name: "GCash GGives", kind: "bnpl" },
+  { name: "GCash GCredit", kind: "credit_line" },
+  { name: "Maya Credit", kind: "credit_line" },
+  { name: "Maya Easy Credit", kind: "cash_loan" },
+  { name: "JuanHand", kind: "cash_loan" },
+  { name: "BillEase", kind: "bnpl" },
+  { name: "Mr. Cash", kind: "cash_loan" },
+];
+
+export const FREQUENCY_LABEL: Record<Frequency, string> = {
+  "15d": "Every 15 days",
+  "30d": "Every 30 days",
+  monthly: "Monthly",
+};
+
+export const WALLET_TYPE_LABEL: Record<WalletType, string> = {
+  ewallet: "E-wallet",
+  bank: "Bank",
+  cash: "Cash",
+};
