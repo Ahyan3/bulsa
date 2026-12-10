@@ -8,7 +8,9 @@ import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { payInstallment, receiveAllowance } from "./actions";
 import { Select } from "@/components/ui/input";
-import type { Allowance, Wallet } from "@/lib/types";
+import type { Allowance, CreditLine, Wallet } from "@/lib/types";
+import { Collapsible } from "@/components/collapsible";
+import { CashForm } from "@/components/cash-forms";
 
 type DueRow = {
   id: string;
@@ -22,7 +24,7 @@ export default async function Dashboard() {
   const supabase = await createClient();
   const today = manilaToday();
 
-  const [walletsRes, unpaidRes, allowRes, settingsRes] = await Promise.all([
+  const [walletsRes, unpaidRes, allowRes, settingsRes, creditRes] = await Promise.all([
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").eq("archived", false).order("created_at"),
     supabase
       .from("installments")
@@ -31,7 +33,9 @@ export default async function Dashboard() {
       .order("due_date"),
     supabase.from("allowances").select("id,wallet_id,name,amount_centavos,schedule_days,next_date").order("next_date"),
     supabase.from("settings").select("savings_buffer_centavos").maybeSingle(),
+    supabase.from("credit_lines").select("*").eq("archived", false),
   ]);
+  const creditLines = (creditRes.data ?? []) as CreditLine[];
 
   const wallets = (walletsRes.data ?? []) as Wallet[];
   const unpaid = (unpaidRes.data ?? []) as unknown as DueRow[];
@@ -39,16 +43,24 @@ export default async function Dashboard() {
   const buffer = settingsRes.data?.savings_buffer_centavos ?? 0;
 
   const totalBalance = wallets.reduce((s, w) => s + w.balance_centavos, 0);
-  const utangLeft = unpaid.reduce((s, i) => s + i.amount_centavos, 0);
+  const creditOwed = creditLines.reduce((s, c) => s + c.balance_centavos, 0);
+  const utangLeft = unpaid.reduce((s, i) => s + i.amount_centavos, 0) + creditOwed;
   const nextAllowance = allowances[0] ?? null;
   const horizon = nextAllowance?.next_date ?? addDays(today, 30);
-  const dueBeforeNext = unpaid.filter((i) => i.due_date <= horizon);
-  const dueBeforeSum = dueBeforeNext.reduce((s, i) => s + i.amount_centavos, 0);
+  const creditDue = creditLines.filter((c) => c.min_due_centavos > 0 && c.next_due_date <= horizon);
+  const dueBeforeSum =
+    unpaid.filter((i) => i.due_date <= horizon).reduce((s, i) => s + i.amount_centavos, 0) +
+    creditDue.reduce((s, c) => s + c.min_due_centavos, 0);
   const safe = totalBalance - dueBeforeSum - buffer;
-  const late = unpaid.filter((i) => i.due_date < today);
+  const late =
+    unpaid.filter((i) => i.due_date < today).length +
+    creditLines.filter((c) => c.min_due_centavos > 0 && c.next_due_date < today).length;
   const next5 = unpaid.slice(0, 5);
+  const creditSoon = creditLines
+    .filter((c) => c.min_due_centavos > 0)
+    .sort((a, b) => a.next_due_date.localeCompare(b.next_due_date));
 
-  const empty = wallets.length === 0 && unpaid.length === 0;
+  const empty = wallets.length === 0 && unpaid.length === 0 && creditLines.length === 0;
 
   return (
     <div className="grid gap-4">
@@ -96,17 +108,41 @@ export default async function Dashboard() {
           <CardTitle>Utang left</CardTitle>
           <p className="text-xl font-semibold tabular">{formatPeso(utangLeft)}</p>
           <p className="text-xs text-muted-foreground">
-            {late.length > 0 ? <span className="text-destructive">{late.length} late</span> : `${unpaid.length} payments`}
+            {late > 0 ? <span className="text-destructive">{late} late</span> : `${unpaid.length} payments left`}
           </p>
         </Card>
       </div>
+
+      {wallets.length > 0 && (
+        <Collapsible summary="Log spending">
+          <CashForm wallets={wallets} type="expense" today={today} />
+        </Collapsible>
+      )}
 
       <section className="grid gap-2">
         <div className="flex items-baseline justify-between">
           <h2 className="font-semibold">Next dues</h2>
           <Link href="/utang" className="text-sm text-primary">All utang</Link>
         </div>
-        {next5.length === 0 && <Card className="text-sm text-muted-foreground">Nothing due. Nice.</Card>}
+        {next5.length === 0 && creditSoon.length === 0 && (
+          <Card className="text-sm text-muted-foreground">Nothing due. Nice.</Card>
+        )}
+        {creditSoon.map((c) => (
+          <Link key={c.id} href="/utang">
+            <Card className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate font-medium">{c.name}</p>
+                <p className="text-xs text-muted-foreground">Credit line · minimum due</p>
+              </div>
+              <div className="text-right">
+                <p className="font-semibold tabular">{formatPeso(c.min_due_centavos)}</p>
+                <Badge tone={c.next_due_date < today ? "danger" : c.next_due_date <= addDays(today, 3) ? "warn" : "default"}>
+                  {formatDate(c.next_due_date)} · {relativeDue(c.next_due_date, today)}
+                </Badge>
+              </div>
+            </Card>
+          </Link>
+        ))}
         {next5.map((i) => (
           <Card key={i.id} className="grid gap-3">
             <div className="flex items-start justify-between gap-3">

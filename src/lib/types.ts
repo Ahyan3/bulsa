@@ -76,3 +76,42 @@ export const WALLET_TYPE_LABEL: Record<WalletType, string> = {
   bank: "Bank",
   cash: "Cash",
 };
+
+export type CreditLine = {
+  id: string;
+  lender_id: string;
+  name: string;
+  limit_centavos: number;
+  balance_centavos: number;
+  min_due_centavos: number;
+  due_day: number;
+  next_due_date: string;
+  archived: boolean;
+};
+
+export type TxType = "income" | "expense" | "payment" | "transfer";
+
+export type Transaction = {
+  id: string;
+  wallet_id: string | null;
+  to_wallet_id: string | null;
+  type: TxType;
+  amount_centavos: number;
+  category: string | null;
+  installment_id: string | null;
+  credit_line_id: string | null;
+  occurred_on: string;
+  note: string | null;
+};
+
+export const EXPENSE_CATEGORIES = [
+  "Food",
+  "Transport",
+  "Load & internet",
+  "School",
+  "Shopping",
+  "Bills",
+  "Health",
+  "Fun",
+  "Other",
+];

@@ -223,3 +223,152 @@ export async function setBuffer(_prev: ActionState, fd: FormData): Promise<Actio
   );
   refresh();  });
 }
+
+/* Spending, income, transfers ---------------------------------------- */
+
+export async function recordCash(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const walletId = str(fd, "wallet_id");
+    const type = str(fd, "type") === "income" ? "income" : "expense";
+    if (!walletId) throw new Error("Pick a wallet");
+    const amount = money(fd, "amount", "Amount");
+    if (amount <= 0) throw new Error("Amount must be more than ₱0");
+    const on = str(fd, "occurred_on");
+    if (on && !DATE_RE.test(on)) throw new Error("Pick a valid date");
+    const supabase = await createClient();
+    check(
+      (
+        await supabase.rpc("record_cash", {
+          p_wallet_id: walletId,
+          p_type: type,
+          p_amount: amount,
+          p_category: str(fd, "category"),
+          p_note: str(fd, "note"),
+          p_on: on || null,
+        })
+      ).error,
+    );
+    refresh();
+  });
+}
+
+export async function transfer(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const from = str(fd, "from_wallet_id");
+    const to = str(fd, "to_wallet_id");
+    if (!from || !to) throw new Error("Pick both wallets");
+    if (from === to) throw new Error("Pick two different wallets");
+    const amount = money(fd, "amount", "Amount");
+    if (amount <= 0) throw new Error("Amount must be more than ₱0");
+    const supabase = await createClient();
+    check(
+      (await supabase.rpc("transfer_between", { p_from: from, p_to: to, p_amount: amount, p_note: str(fd, "note") }))
+        .error,
+    );
+    refresh();
+  });
+}
+
+export async function deleteTransaction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const supabase = await createClient();
+    check((await supabase.rpc("delete_transaction", { p_id: str(fd, "id") })).error);
+    refresh();
+  });
+}
+
+/* Edit & delete ------------------------------------------------------ */
+
+export async function renameWallet(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const name = str(fd, "name");
+    if (!name) throw new Error("Name is required");
+    const supabase = await createClient();
+    check((await supabase.from("wallets").update({ name, type: str(fd, "type") }).eq("id", str(fd, "id"))).error);
+    refresh();
+  });
+}
+
+export async function deleteWallet(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const supabase = await createClient();
+    check((await supabase.from("wallets").delete().eq("id", str(fd, "id"))).error);
+    refresh();
+  });
+}
+
+export async function renameUtang(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const title = str(fd, "title");
+    if (!title) throw new Error("Name is required");
+    const supabase = await createClient();
+    check((await supabase.from("utangs").update({ title }).eq("id", str(fd, "id"))).error);
+    refresh();
+  });
+}
+
+export async function deleteLender(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const supabase = await createClient();
+    const { error } = await supabase.from("lenders").delete().eq("id", str(fd, "id"));
+    if (error?.code === "23503") throw new Error("This lender still has utang or a credit line. Delete those first.");
+    check(error);
+    refresh();
+  });
+}
+
+/* Credit lines ------------------------------------------------------- */
+
+function creditFields(fd: FormData) {
+  const dueDay = Number(str(fd, "due_day"));
+  if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) throw new Error("Due day: 1 to 31");
+  return {
+    limit_centavos: money(fd, "limit", "Credit limit"),
+    balance_centavos: money(fd, "balance", "Balance owed"),
+    min_due_centavos: money(fd, "min_due", "Minimum due"),
+    due_day: dueDay,
+    next_due_date: date(fd, "next_due_date", "Next due date"),
+  };
+}
+
+export async function addCreditLine(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const lenderId = str(fd, "lender_id");
+    if (!lenderId) throw new Error("Pick a lender");
+    const name = str(fd, "name");
+    if (!name) throw new Error("Name is required");
+    const supabase = await createClient();
+    check((await supabase.from("credit_lines").insert({ lender_id: lenderId, name, ...creditFields(fd) })).error);
+    refresh();
+  });
+}
+
+export async function updateCreditLine(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const supabase = await createClient();
+    check((await supabase.from("credit_lines").update(creditFields(fd)).eq("id", str(fd, "id"))).error);
+    refresh();
+  });
+}
+
+export async function payCreditLine(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const walletId = str(fd, "wallet_id");
+    if (!walletId) throw new Error("Pick the wallet you paid from");
+    const amount = money(fd, "amount", "Amount");
+    const supabase = await createClient();
+    check(
+      (await supabase.rpc("pay_credit_line", { p_credit_line_id: str(fd, "id"), p_wallet_id: walletId, p_amount: amount }))
+        .error,
+    );
+    refresh();
+  });
+}
+
+export async function deleteCreditLine(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const supabase = await createClient();
+    check((await supabase.from("credit_lines").delete().eq("id", str(fd, "id"))).error);
+    refresh();
+  });
+}

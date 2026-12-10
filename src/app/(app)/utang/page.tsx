@@ -7,8 +7,9 @@ import { Input, Label, Select } from "@/components/ui/input";
 import { Collapsible } from "@/components/collapsible";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
-import { FREQUENCY_LABEL, type Lender } from "@/lib/types";
-import { addDefaultLenders, addLender, createUtang } from "../actions";
+import { FREQUENCY_LABEL, type CreditLine, type Lender, type Wallet } from "@/lib/types";
+import { CreditLines } from "@/components/credit-lines";
+import { addDefaultLenders, addLender, createUtang, deleteLender } from "../actions";
 
 type Row = {
   id: string;
@@ -24,7 +25,7 @@ type Row = {
 export default async function UtangPage() {
   const supabase = await createClient();
   const today = manilaToday();
-  const [utangRes, lenderRes] = await Promise.all([
+  const [utangRes, lenderRes, creditRes, walletRes] = await Promise.all([
     supabase
       .from("utangs")
       .select(
@@ -33,20 +34,24 @@ export default async function UtangPage() {
       .order("status")
       .order("created_at", { ascending: false }),
     supabase.from("lenders").select("id,name,kind").order("name"),
+    supabase.from("credit_lines").select("*").eq("archived", false).order("next_due_date"),
+    supabase.from("wallets").select("id,name,type,balance_centavos,archived").eq("archived", false).order("created_at"),
   ]);
+  const creditLines = (creditRes.data ?? []) as CreditLine[];
+  const wallets = (walletRes.data ?? []) as Wallet[];
   const rows = (utangRes.data ?? []) as unknown as Row[];
   const lenders = (lenderRes.data ?? []) as Lender[];
 
   const active = rows.filter((r) => r.status === "active");
   const done = rows.filter((r) => r.status === "paid_off");
   const left = (r: Row) => r.installments.filter((i) => i.status !== "paid").reduce((s, i) => s + i.amount_centavos, 0);
-  const totalLeft = active.reduce((s, r) => s + left(r), 0);
+  const totalLeft = active.reduce((s, r) => s + left(r), 0) + creditLines.reduce((s, c) => s + c.balance_centavos, 0);
 
   return (
     <div className="grid gap-4">
       <header>
         <h1 className="text-2xl font-bold tracking-tight">Utang</h1>
-        <p className="text-sm text-muted-foreground tabular">{formatPeso(totalLeft)} left across {active.length} active</p>
+        <p className="text-sm text-muted-foreground tabular">{formatPeso(totalLeft)} left across {active.length + creditLines.length} active</p>
       </header>
 
       <Collapsible summary="Add utang" open={rows.length === 0}>
@@ -144,6 +149,8 @@ export default async function UtangPage() {
         })}
       </div>
 
+      <CreditLines lines={creditLines} lenders={lenders} wallets={wallets} today={today} />
+
       {done.length > 0 && (
         <Collapsible summary={`Paid off (${done.length})`}>
           <ul className="grid gap-2 text-sm">
@@ -160,7 +167,19 @@ export default async function UtangPage() {
       )}
 
       {lenders.length > 0 && (
-        <Collapsible summary="Add a lender">
+        <Collapsible summary={`Lenders (${lenders.length})`}>
+          <ul className="mb-4 grid gap-1 text-sm">
+            {lenders.map((l) => (
+              <li key={l.id} className="flex items-center justify-between">
+                <span>{l.name}</span>
+                <ActionForm action={deleteLender} className="flex items-center gap-2">
+                  <input type="hidden" name="id" value={l.id} />
+                  <button className="text-xs text-muted-foreground hover:text-destructive">Remove</button>
+                </ActionForm>
+              </li>
+            ))}
+          </ul>
+          <p className="mb-2 text-sm font-medium">Add a lender</p>
           <ActionForm action={addLender} resetOnSuccess className="grid gap-3">
             <Label>
               Name

@@ -4,12 +4,12 @@ import { createClient } from "@/lib/supabase/server";
 import { formatPeso } from "@/lib/money";
 import { formatDate, manilaToday, relativeDue } from "@/lib/dates";
 import { Badge, Card, Progress } from "@/components/ui/card";
-import { Select } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { Collapsible } from "@/components/collapsible";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { FREQUENCY_LABEL, type Installment, type Utang, type Wallet } from "@/lib/types";
-import { deleteUtang, payInstallment, unpayInstallment } from "../../actions";
+import { deleteUtang, payInstallment, renameUtang, unpayInstallment } from "../../actions";
 
 export default async function UtangDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -117,6 +117,14 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
           );
         })}
       </section>
+
+      <Collapsible summary="Rename">
+        <ActionForm action={renameUtang} className="flex gap-2">
+          <input type="hidden" name="id" value={u.id} />
+          <Input name="title" defaultValue={u.title} aria-label="Name" className="h-9" />
+          <SubmitButton size="sm" variant="outline" className="h-9">Save</SubmitButton>
+        </ActionForm>
+      </Collapsible>
 
       <Collapsible summary="Delete this utang">
         <ActionForm action={deleteUtang} className="grid gap-2">
