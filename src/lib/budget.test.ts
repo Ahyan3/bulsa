@@ -1,0 +1,45 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { borrowingRoom, monthsOverCap, suggestedAllowance, utangCap } from "./budget.ts";
+import { addMonths, planInstallments } from "./schedule.ts";
+
+const s = { monthly_salary_centavos: 2000000, utang_cap_percent: 30, savings_percent: 10 }; // ₱20,000
+
+test("cap and suggested allowance", () => {
+  assert.equal(utangCap(s), 600000);
+  // ₱20,000 - ₱4,000 dues - ₱2,000 savings = ₱14,000 over 2 payouts
+  assert.deepEqual(suggestedAllowance(s, 400000, 2), { spendable: 1400000, perPayout: 700000 });
+  assert.equal(suggestedAllowance(s, 2500000, 2).perPayout, 0);
+});
+
+test("months over cap and borrowing room", () => {
+  const dues = [
+    { due_date: "2026-12-15", amount_centavos: 400000 },
+    { due_date: "2026-12-30", amount_centavos: 300000 },
+    { due_date: "2027-01-15", amount_centavos: 200000 },
+  ];
+  assert.deepEqual(monthsOverCap(dues, 600000), [{ month: "2026-12", total: 700000 }]);
+  assert.equal(borrowingRoom(s, dues, "2027-01"), 400000);
+  assert.equal(borrowingRoom(s, dues, "2026-12"), 0);
+});
+
+test("schedule matches SQL create_utang", () => {
+  assert.equal(addMonths("2027-01-31", 1), "2027-02-28");
+  assert.equal(addMonths("2026-11-30", 3), "2027-02-28");
+  assert.equal(addMonths("2028-01-31", 1), "2028-02-29");
+  const p = planInstallments(100000, 3, "monthly", "2027-01-31");
+  assert.deepEqual(p.map((x) => x.amount_centavos), [33333, 33333, 33334]);
+  assert.deepEqual(p.map((x) => x.due_date), ["2027-01-31", "2027-02-28", "2027-03-31"]);
+  assert.deepEqual(planInstallments(210000, 2, "15d", "2026-12-15").map((x) => x.due_date), ["2026-12-15", "2026-12-30"]);
+});
+
+import { cleanExtracted } from "./extract.ts";
+test("cleanExtracted keeps only valid values", () => {
+  assert.deepEqual(
+    cleanExtracted("utang", {
+      lender: "BillEase", principal: "₱3,000.00", total: "3420.5", count: 3, frequency: "weekly",
+      start_date: "2026-12-01", first_due_date: "Jan 5", title: null,
+    }),
+    { lender: "BillEase", principal: "3000.00", total: "3420.5", count: "3", start_date: "2026-12-01" },
+  );
+});

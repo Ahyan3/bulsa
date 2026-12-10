@@ -1,4 +1,5 @@
 import { ActionForm } from "@/components/action-form";
+import { ImageAutofill } from "@/components/image-autofill";
 import { SubmitButton } from "@/components/submit-button";
 import { Input, Label, Select } from "@/components/ui/input";
 import { formatPeso } from "@/lib/money";
@@ -18,6 +19,7 @@ export function CashForm({ wallets, type = "expense", today }: { wallets: Wallet
   return (
     <ActionForm action={recordCash} resetOnSuccess className="grid grid-cols-2 gap-3">
       <input type="hidden" name="type" value={type} />
+      {type === "expense" && <ImageAutofill kind="expense" />}
       <Label>
         Amount (₱)
         <Input name="amount" inputMode="decimal" required placeholder="150.00" className="tabular" />

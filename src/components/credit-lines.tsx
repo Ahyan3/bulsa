@@ -1,4 +1,5 @@
 import { ActionForm } from "@/components/action-form";
+import { ImageAutofill } from "@/components/image-autofill";
 import { SubmitButton } from "@/components/submit-button";
 import { Collapsible } from "@/components/collapsible";
 import { Badge, Card, Progress } from "@/components/ui/card";
@@ -121,6 +122,7 @@ export function CreditLines({
           <p className="text-sm text-muted-foreground">Add lenders first.</p>
         ) : (
           <ActionForm action={addCreditLine} resetOnSuccess className="grid grid-cols-2 gap-3">
+            <ImageAutofill kind="credit_line" />
             <Label>
               Lender
               <Select name="lender_id" required defaultValue={pickable[0]?.id}>

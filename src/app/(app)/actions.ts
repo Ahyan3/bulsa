@@ -4,7 +4,12 @@ import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { parsePeso } from "@/lib/money";
-import { DEFAULT_LENDERS, DEFAULT_WALLETS } from "@/lib/types";
+import { DEFAULT_LENDERS, DEFAULT_WALLETS, type Frequency } from "@/lib/types";
+import { getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
+import { monthLabel, monthsOverCap, suggestedAllowance, utangCap } from "@/lib/budget";
+import { planInstallments } from "@/lib/schedule";
+import { formatPeso } from "@/lib/money";
+import { manilaToday } from "@/lib/dates";
 
 export type ActionState = { error?: string; ok?: number } | undefined;
 
@@ -45,206 +50,171 @@ function refresh() {
 
 export async function addDefaultWallets(_prev: ActionState, _fd: FormData): Promise<ActionState> {
   return run(async () => {
-  const supabase = await createClient();
-  check((await supabase.from("wallets").insert(DEFAULT_WALLETS)).error);
-  refresh();  });
+    const supabase = await createClient();
+    check((await supabase.from("wallets").insert(DEFAULT_WALLETS)).error);
+    refresh();
+  });
 }
 
 export async function addWallet(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-  const name = str(fd, "name");
-  const type = str(fd, "type");
-  if (!name) throw new Error("Wallet name is required");
-  const balance = money(fd, "balance", "Balance", true);
-  const supabase = await createClient();
-  check((await supabase.from("wallets").insert({ name, type, balance_centavos: balance })).error);
-  refresh();  });
+    const name = str(fd, "name");
+    const type = str(fd, "type");
+    if (!name) throw new Error("Wallet name is required");
+    const balance = money(fd, "balance", "Balance", true);
+    const supabase = await createClient();
+    check((await supabase.from("wallets").insert({ name, type, balance_centavos: balance })).error);
+    refresh();
+  });
 }
 
 export async function setWalletBalance(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-  const id = str(fd, "id");
-  const balance = money(fd, "balance", "Balance", true);
-  const supabase = await createClient();
-  check((await supabase.from("wallets").update({ balance_centavos: balance }).eq("id", id)).error);
-  refresh();  });
+    const id = str(fd, "id");
+    const balance = money(fd, "balance", "Balance", true);
+    const supabase = await createClient();
+    check((await supabase.from("wallets").update({ balance_centavos: balance }).eq("id", id)).error);
+    refresh();
+  });
 }
 
 export async function setWalletArchived(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-  const id = str(fd, "id");
-  const archived = str(fd, "archived") === "true";
-  const supabase = await createClient();
-  check((await supabase.from("wallets").update({ archived }).eq("id", id)).error);
-  refresh();  });
+    const id = str(fd, "id");
+    const archived = str(fd, "archived") === "true";
+    const supabase = await createClient();
+    check((await supabase.from("wallets").update({ archived }).eq("id", id)).error);
+    refresh();
+  });
 }
 
 /* Lenders & utang ---------------------------------------------------- */
 
 export async function addDefaultLenders(_prev: ActionState, _fd: FormData): Promise<ActionState> {
   return run(async () => {
-  const supabase = await createClient();
-  const { data } = await supabase.from("lenders").select("name");
-  const have = new Set((data ?? []).map((l) => l.name));
-  const missing = DEFAULT_LENDERS.filter((l) => !have.has(l.name));
-  if (missing.length) check((await supabase.from("lenders").insert(missing)).error);
-  refresh();  });
+    const supabase = await createClient();
+    const { data } = await supabase.from("lenders").select("name");
+    const have = new Set((data ?? []).map((l) => l.name));
+    const missing = DEFAULT_LENDERS.filter((l) => !have.has(l.name));
+    if (missing.length) check((await supabase.from("lenders").insert(missing)).error);
+    refresh();
+  });
 }
 
 export async function addLender(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-  const name = str(fd, "name");
-  const kind = str(fd, "kind");
-  if (!name) throw new Error("Lender name is required");
-  const supabase = await createClient();
-  check((await supabase.from("lenders").insert({ name, kind })).error);
-  refresh();  });
+    const name = str(fd, "name");
+    const kind = str(fd, "kind");
+    if (!name) throw new Error("Lender name is required");
+    const supabase = await createClient();
+    check((await supabase.from("lenders").insert({ name, kind })).error);
+    refresh();
+  });
 }
 
 export async function createUtang(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-  const lenderId = str(fd, "lender_id");
-  const title = str(fd, "title");
-  if (!lenderId) throw new Error("Pick a lender");
-  if (!title) throw new Error("Give the utang a name, like 'Phone case order'");
-  const principal = money(fd, "principal", "Amount borrowed");
-  const total = money(fd, "total", "Total to pay");
-  if (total <= 0) throw new Error("Total to pay must be more than ₱0");
-  if (total < principal) throw new Error("Total to pay can't be less than the amount borrowed");
-  const count = Number(str(fd, "count"));
-  if (!Number.isInteger(count) || count < 1 || count > 120) throw new Error("Installments: 1 to 120");
-  const frequency = str(fd, "frequency");
-  const start = date(fd, "start_date", "Start date");
-  const firstDue = date(fd, "first_due_date", "First due date");
+    const lenderId = str(fd, "lender_id");
+    const title = str(fd, "title");
+    if (!lenderId) throw new Error("Pick a lender");
+    if (!title) throw new Error("Give the utang a name, like 'Phone case order'");
+    const principal = money(fd, "principal", "Amount borrowed");
+    const total = money(fd, "total", "Total to pay");
+    if (total <= 0) throw new Error("Total to pay must be more than ₱0");
+    if (total < principal) throw new Error("Total to pay can't be less than the amount borrowed");
+    const count = Number(str(fd, "count"));
+    if (!Number.isInteger(count) || count < 1 || count > 120) throw new Error("Installments: 1 to 120");
+    const frequency = str(fd, "frequency");
+    const start = date(fd, "start_date", "Start date");
+    const firstDue = date(fd, "first_due_date", "First due date");
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("create_utang", {
-    p_lender_id: lenderId,
-    p_title: title,
-    p_principal: principal,
-    p_total: total,
-    p_count: count,
-    p_frequency: frequency,
-    p_start_date: start,
-    p_first_due: firstDue,
+    const supabase = await createClient();
+
+    // Salary cap: stop if this utang pushes any month's dues over the cap, unless confirmed.
+    const settings = await getSettings(supabase);
+    if (settings.monthly_salary_centavos > 0 && str(fd, "over_cap_ok") !== "on") {
+      const planned = planInstallments(total, count, frequency as Frequency, firstDue);
+      const over = monthsOverCap([...(await getUpcomingDues(supabase)), ...planned], utangCap(settings));
+      if (over.length) {
+        const o = over[0];
+        throw new Error(
+          `This puts your utang in ${monthLabel(o.month)} at ${formatPeso(o.total)}, over your cap of ${formatPeso(utangCap(settings))} (${settings.utang_cap_percent}% of salary). Tick "Add anyway" to save it.`,
+        );
+      }
+    }
+
+    const { data, error } = await supabase.rpc("create_utang", {
+      p_lender_id: lenderId,
+      p_title: title,
+      p_principal: principal,
+      p_total: total,
+      p_count: count,
+      p_frequency: frequency,
+      p_start_date: start,
+      p_first_due: firstDue,
+    });
+    check(error);
+    refresh();
+    redirect(`/utang/${data}`);
   });
-  check(error);
-  refresh();
-  redirect(`/utang/${data}`);  });
 }
 
 export async function deleteUtang(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-  const id = str(fd, "id");
-  const supabase = await createClient();
-  check((await supabase.from("utangs").delete().eq("id", id)).error);
-  refresh();
-  redirect("/utang");  });
+    const id = str(fd, "id");
+    const supabase = await createClient();
+    check((await supabase.from("utangs").delete().eq("id", id)).error);
+    refresh();
+    redirect("/utang");
+  });
 }
 
 export async function payInstallment(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-  const id = str(fd, "installment_id");
-  const walletId = str(fd, "wallet_id");
-  if (!walletId) throw new Error("Pick the wallet you paid from");
-  const supabase = await createClient();
-  check((await supabase.rpc("pay_installment", { p_installment_id: id, p_wallet_id: walletId })).error);
-  refresh();  });
+    const id = str(fd, "installment_id");
+    const walletId = str(fd, "wallet_id");
+    if (!walletId) throw new Error("Pick the wallet you paid from");
+    const supabase = await createClient();
+    check((await supabase.rpc("pay_installment", { p_installment_id: id, p_wallet_id: walletId })).error);
+    refresh();
+  });
 }
 
 export async function unpayInstallment(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-  const id = str(fd, "installment_id");
-  const supabase = await createClient();
-  check((await supabase.rpc("unpay_installment", { p_installment_id: id })).error);
-  refresh();  });
+    const id = str(fd, "installment_id");
+    const supabase = await createClient();
+    check((await supabase.rpc("unpay_installment", { p_installment_id: id })).error);
+    refresh();
+  });
 }
 
 /* Allowance & settings ----------------------------------------------- */
 
 export async function addAllowance(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-  const walletId = str(fd, "wallet_id");
-  if (!walletId) throw new Error("Pick the wallet it goes into");
-  const name = str(fd, "name") || "Allowance";
-  const amount = money(fd, "amount", "Amount");
-  if (amount <= 0) throw new Error("Amount must be more than ₱0");
-  const days = str(fd, "days")
-    .split(/[,\s]+/)
-    .filter(Boolean)
-    .map(Number);
-  if (!days.length || days.some((d) => !Number.isInteger(d) || d < 1 || d > 31))
-    throw new Error("Days: numbers 1 to 31, like 15, 30");
-  const nextDate = date(fd, "next_date", "Next allowance date");
-  const supabase = await createClient();
-  check(
-    (
-      await supabase.from("allowances").insert({
-        wallet_id: walletId,
-        name,
-        amount_centavos: amount,
-        schedule_days: [...new Set(days)].sort((a, b) => a - b),
-        next_date: nextDate,
-      })
-    ).error,
-  );
-  refresh();  });
-}
-
-export async function receiveAllowance(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  return run(async () => {
-  const id = str(fd, "id");
-  const supabase = await createClient();
-  check((await supabase.rpc("receive_allowance", { p_allowance_id: id })).error);
-  refresh();  });
-}
-
-export async function deleteAllowance(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  return run(async () => {
-  const id = str(fd, "id");
-  const supabase = await createClient();
-  check((await supabase.from("allowances").delete().eq("id", id)).error);
-  refresh();  });
-}
-
-export async function setBuffer(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  return run(async () => {
-  const buffer = money(fd, "buffer", "Savings buffer");
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const userId = data?.claims?.sub;
-  if (!userId) throw new Error("Not signed in");
-  check(
-    (
-      await supabase
-        .from("settings")
-        .upsert({ user_id: userId, savings_buffer_centavos: buffer, updated_at: new Date().toISOString() })
-    ).error,
-  );
-  refresh();  });
-}
-
-/* Spending, income, transfers ---------------------------------------- */
-
-export async function recordCash(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  return run(async () => {
     const walletId = str(fd, "wallet_id");
-    const type = str(fd, "type") === "income" ? "income" : "expense";
-    if (!walletId) throw new Error("Pick a wallet");
+    if (!walletId) throw new Error("Pick the wallet it goes into");
+    const name = str(fd, "name") || "Allowance";
     const amount = money(fd, "amount", "Amount");
     if (amount <= 0) throw new Error("Amount must be more than ₱0");
-    const on = str(fd, "occurred_on");
-    if (on && !DATE_RE.test(on)) throw new Error("Pick a valid date");
+    const days = str(fd, "days")
+      .split(/[,\s]+/)
+      .filter(Boolean)
+      .map(Number);
+    if (!days.length || days.some((d) => !Number.isInteger(d) || d < 1 || d > 31))
+      throw new Error("Days: numbers 1 to 31, like 15, 30");
+    const nextDate = date(fd, "next_date", "Next allowance date");
     const supabase = await createClient();
     check(
       (
-        await supabase.rpc("record_cash", {
-          p_wallet_id: walletId,
-          p_type: type,
-          p_amount: amount,
-          p_category: str(fd, "category"),
-          p_note: str(fd, "note"),
-          p_on: on || null,
+        await supabase.from("allowances").insert({
+          wallet_id: walletId,
+          name,
+          amount_centavos: amount,
+          schedule_days: [...new Set(days)].sort((a, b) => a - b),
+          next_date: nextDate,
+          auto_amount: str(fd, "auto_amount") === "on",
         })
       ).error,
     );
@@ -252,28 +222,96 @@ export async function recordCash(_prev: ActionState, fd: FormData): Promise<Acti
   });
 }
 
-export async function transfer(_prev: ActionState, fd: FormData): Promise<ActionState> {
+export async function receiveAllowance(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    const from = str(fd, "from_wallet_id");
-    const to = str(fd, "to_wallet_id");
-    if (!from || !to) throw new Error("Pick both wallets");
-    if (from === to) throw new Error("Pick two different wallets");
-    const amount = money(fd, "amount", "Amount");
-    if (amount <= 0) throw new Error("Amount must be more than ₱0");
+    const id = str(fd, "id");
     const supabase = await createClient();
+    const amount = await autoAmountFor(supabase, id);
+    check((await supabase.rpc("receive_allowance", { p_allowance_id: id, p_amount: amount })).error);
+    refresh();
+  });
+}
+
+export async function deleteAllowance(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const id = str(fd, "id");
+    const supabase = await createClient();
+    check((await supabase.from("allowances").delete().eq("id", id)).error);
+    refresh();
+  });
+}
+
+export async function setBuffer(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const buffer = money(fd, "buffer", "Savings buffer");
+    const supabase = await createClient();
+    const { data } = await supabase.auth.getClaims();
+    const userId = data?.claims?.sub;
+    if (!userId) throw new Error("Not signed in");
     check(
-      (await supabase.rpc("transfer_between", { p_from: from, p_to: to, p_amount: amount, p_note: str(fd, "note") }))
-        .error,
+      (
+        await supabase
+          .from("settings")
+          .upsert({ user_id: userId, savings_buffer_centavos: buffer, updated_at: new Date().toISOString() })
+      ).error,
     );
     refresh();
   });
 }
 
+/* Spending, income, transfers ---------------------------------------- */
+
+export async function recordCash(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+      const walletId = str(fd, "wallet_id");
+      const type = str(fd, "type") === "income" ? "income" : "expense";
+      if (!walletId) throw new Error("Pick a wallet");
+      const amount = money(fd, "amount", "Amount");
+      if (amount <= 0) throw new Error("Amount must be more than ₱0");
+      const on = str(fd, "occurred_on");
+      if (on && !DATE_RE.test(on)) throw new Error("Pick a valid date");
+      const supabase = await createClient();
+      check(
+        (
+          await supabase.rpc("record_cash", {
+            p_wallet_id: walletId,
+            p_type: type,
+            p_amount: amount,
+            p_category: str(fd, "category"),
+            p_note: str(fd, "note"),
+            p_on: on || null,
+          })
+        ).error,
+      );
+      refresh();
+
+  });
+}
+
+export async function transfer(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+      const from = str(fd, "from_wallet_id");
+      const to = str(fd, "to_wallet_id");
+      if (!from || !to) throw new Error("Pick both wallets");
+      if (from === to) throw new Error("Pick two different wallets");
+      const amount = money(fd, "amount", "Amount");
+      if (amount <= 0) throw new Error("Amount must be more than ₱0");
+      const supabase = await createClient();
+      check(
+        (await supabase.rpc("transfer_between", { p_from: from, p_to: to, p_amount: amount, p_note: str(fd, "note") }))
+          .error,
+      );
+      refresh();
+
+  });
+}
+
 export async function deleteTransaction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    const supabase = await createClient();
-    check((await supabase.rpc("delete_transaction", { p_id: str(fd, "id") })).error);
-    refresh();
+      const supabase = await createClient();
+      check((await supabase.rpc("delete_transaction", { p_id: str(fd, "id") })).error);
+      refresh();
+
   });
 }
 
@@ -281,39 +319,43 @@ export async function deleteTransaction(_prev: ActionState, fd: FormData): Promi
 
 export async function renameWallet(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    const name = str(fd, "name");
-    if (!name) throw new Error("Name is required");
-    const supabase = await createClient();
-    check((await supabase.from("wallets").update({ name, type: str(fd, "type") }).eq("id", str(fd, "id"))).error);
-    refresh();
+      const name = str(fd, "name");
+      if (!name) throw new Error("Name is required");
+      const supabase = await createClient();
+      check((await supabase.from("wallets").update({ name, type: str(fd, "type") }).eq("id", str(fd, "id"))).error);
+      refresh();
+
   });
 }
 
 export async function deleteWallet(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    const supabase = await createClient();
-    check((await supabase.from("wallets").delete().eq("id", str(fd, "id"))).error);
-    refresh();
+      const supabase = await createClient();
+      check((await supabase.from("wallets").delete().eq("id", str(fd, "id"))).error);
+      refresh();
+
   });
 }
 
 export async function renameUtang(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    const title = str(fd, "title");
-    if (!title) throw new Error("Name is required");
-    const supabase = await createClient();
-    check((await supabase.from("utangs").update({ title }).eq("id", str(fd, "id"))).error);
-    refresh();
+      const title = str(fd, "title");
+      if (!title) throw new Error("Name is required");
+      const supabase = await createClient();
+      check((await supabase.from("utangs").update({ title }).eq("id", str(fd, "id"))).error);
+      refresh();
+
   });
 }
 
 export async function deleteLender(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    const supabase = await createClient();
-    const { error } = await supabase.from("lenders").delete().eq("id", str(fd, "id"));
-    if (error?.code === "23503") throw new Error("This lender still has utang or a credit line. Delete those first.");
-    check(error);
-    refresh();
+      const supabase = await createClient();
+      const { error } = await supabase.from("lenders").delete().eq("id", str(fd, "id"));
+      if (error?.code === "23503") throw new Error("This lender still has utang or a credit line. Delete those first.");
+      check(error);
+      refresh();
+
   });
 }
 
@@ -333,42 +375,115 @@ function creditFields(fd: FormData) {
 
 export async function addCreditLine(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    const lenderId = str(fd, "lender_id");
-    if (!lenderId) throw new Error("Pick a lender");
-    const name = str(fd, "name");
-    if (!name) throw new Error("Name is required");
-    const supabase = await createClient();
-    check((await supabase.from("credit_lines").insert({ lender_id: lenderId, name, ...creditFields(fd) })).error);
-    refresh();
+      const lenderId = str(fd, "lender_id");
+      if (!lenderId) throw new Error("Pick a lender");
+      const name = str(fd, "name");
+      if (!name) throw new Error("Name is required");
+      const supabase = await createClient();
+      check((await supabase.from("credit_lines").insert({ lender_id: lenderId, name, ...creditFields(fd) })).error);
+      refresh();
+
   });
 }
 
 export async function updateCreditLine(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    const supabase = await createClient();
-    check((await supabase.from("credit_lines").update(creditFields(fd)).eq("id", str(fd, "id"))).error);
-    refresh();
+      const supabase = await createClient();
+      check((await supabase.from("credit_lines").update(creditFields(fd)).eq("id", str(fd, "id"))).error);
+      refresh();
+
   });
 }
 
 export async function payCreditLine(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    const walletId = str(fd, "wallet_id");
-    if (!walletId) throw new Error("Pick the wallet you paid from");
-    const amount = money(fd, "amount", "Amount");
-    const supabase = await createClient();
-    check(
-      (await supabase.rpc("pay_credit_line", { p_credit_line_id: str(fd, "id"), p_wallet_id: walletId, p_amount: amount }))
-        .error,
-    );
-    refresh();
+      const walletId = str(fd, "wallet_id");
+      if (!walletId) throw new Error("Pick the wallet you paid from");
+      const amount = money(fd, "amount", "Amount");
+      const supabase = await createClient();
+      check(
+        (await supabase.rpc("pay_credit_line", { p_credit_line_id: str(fd, "id"), p_wallet_id: walletId, p_amount: amount }))
+          .error,
+      );
+      refresh();
+
   });
 }
 
 export async function deleteCreditLine(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
+      const supabase = await createClient();
+      check((await supabase.from("credit_lines").delete().eq("id", str(fd, "id"))).error);
+      refresh();
+
+  });
+}
+
+/* Profile & salary cap ---------------------------------------------- */
+
+async function autoAmountFor(supabase: Awaited<ReturnType<typeof createClient>>, allowanceId: string) {
+  const { data: a } = await supabase.from("allowances").select("auto_amount").eq("id", allowanceId).maybeSingle();
+  if (!a?.auto_amount) return null;
+  const settings = await getSettings(supabase);
+  if (settings.monthly_salary_centavos <= 0) return null;
+  const month = manilaToday().slice(0, 7);
+  const dues = (await getUpcomingDues(supabase)).filter((d) => d.due_date.startsWith(month));
+  const { data: all } = await supabase.from("allowances").select("schedule_days");
+  const { perPayout } = suggestedAllowance(
+    settings,
+    dues.reduce((s, d) => s + d.amount_centavos, 0),
+    payoutsPerMonth(all ?? []),
+  );
+  if (perPayout <= 0)
+    throw new Error("Dues and savings use up your whole salary this month. Turn off auto amount to receive a set amount.");
+  return perPayout;
+}
+
+function percent(fd: FormData, key: string, label: string) {
+  const v = Number(str(fd, key));
+  if (!Number.isInteger(v) || v < 0 || v > 100) throw new Error(`${label}: 0 to 100`);
+  return v;
+}
+
+export async function saveProfile(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
     const supabase = await createClient();
-    check((await supabase.from("credit_lines").delete().eq("id", str(fd, "id"))).error);
+    const { data } = await supabase.auth.getClaims();
+    const userId = data?.claims?.sub;
+    if (!userId) throw new Error("Not signed in");
+    const row = {
+      user_id: userId,
+      display_name: str(fd, "display_name") || null,
+      monthly_salary_centavos: money(fd, "salary", "Monthly salary"),
+      utang_cap_percent: percent(fd, "utang_cap_percent", "Utang cap"),
+      savings_percent: percent(fd, "savings_percent", "Savings"),
+      savings_buffer_centavos: money(fd, "buffer", "Savings buffer"),
+      updated_at: new Date().toISOString(),
+    };
+    if (row.utang_cap_percent + row.savings_percent > 100) throw new Error("Utang cap + savings can't be more than 100%");
+    check((await supabase.from("settings").upsert(row)).error);
+    refresh();
+  });
+}
+
+export async function setAllowanceAuto(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const supabase = await createClient();
+    check(
+      (await supabase.from("allowances").update({ auto_amount: str(fd, "auto") === "true" }).eq("id", str(fd, "id"))).error,
+    );
+    refresh();
+  });
+}
+
+/* Available credit ---------------------------------------------------- */
+
+export async function setLenderLimit(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const raw = str(fd, "limit");
+    const limit = raw === "" ? null : money(fd, "limit", "Credit limit");
+    const supabase = await createClient();
+    check((await supabase.from("lenders").update({ credit_limit_centavos: limit }).eq("id", str(fd, "id"))).error);
     refresh();
   });
 }

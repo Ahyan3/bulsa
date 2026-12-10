@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { ImageAutofill } from "@/components/image-autofill";
 import { centavosToInput, formatPeso } from "@/lib/money";
 import { Card } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
@@ -89,6 +90,7 @@ export default async function WalletsPage() {
 
       <Collapsible summary="Add a wallet" open={wallets.length === 0 ? false : undefined}>
         <ActionForm action={addWallet} resetOnSuccess className="grid gap-3">
+          <ImageAutofill kind="wallet" />
           <Label>
             Name
             <Input name="name" required placeholder="Maya" />

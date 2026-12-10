@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ImageAutofill } from "@/components/image-autofill";
 import { createClient } from "@/lib/supabase/server";
 import { formatPeso } from "@/lib/money";
 import { formatDate, manilaToday } from "@/lib/dates";
@@ -9,10 +10,15 @@ import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { FREQUENCY_LABEL, type CreditLine, type Lender, type Wallet } from "@/lib/types";
 import { CreditLines } from "@/components/credit-lines";
-import { addDefaultLenders, addLender, createUtang, deleteLender } from "../actions";
+import { addDefaultLenders, addLender, createUtang, deleteLender, setLenderLimit } from "../actions";
+import { availableCredit } from "@/lib/credit";
+import { getSettings } from "@/lib/data";
+import { utangCap } from "@/lib/budget";
+import { centavosToInput } from "@/lib/money";
 
 type Row = {
   id: string;
+  lender_id: string;
   title: string;
   total_payable_centavos: number;
   installment_count: number;
@@ -22,20 +28,23 @@ type Row = {
   installments: { amount_centavos: number; status: string; due_date: string }[];
 };
 
+const lenderIdOf = (r: Row) => r.lender_id;
+
 export default async function UtangPage() {
   const supabase = await createClient();
   const today = manilaToday();
-  const [utangRes, lenderRes, creditRes, walletRes] = await Promise.all([
+  const [utangRes, lenderRes, creditRes, walletRes, settings] = await Promise.all([
     supabase
       .from("utangs")
       .select(
-        "id,title,total_payable_centavos,installment_count,frequency,status,lender:lenders(name),installments(amount_centavos,status,due_date)",
+        "id,lender_id,title,total_payable_centavos,installment_count,frequency,status,lender:lenders(name),installments(amount_centavos,status,due_date)",
       )
       .order("status")
       .order("created_at", { ascending: false }),
-    supabase.from("lenders").select("id,name,kind").order("name"),
+    supabase.from("lenders").select("id,name,kind,credit_limit_centavos").order("name"),
     supabase.from("credit_lines").select("*").eq("archived", false).order("next_due_date"),
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").eq("archived", false).order("created_at"),
+    getSettings(supabase),
   ]);
   const creditLines = (creditRes.data ?? []) as CreditLine[];
   const wallets = (walletRes.data ?? []) as Wallet[];
@@ -45,6 +54,11 @@ export default async function UtangPage() {
   const active = rows.filter((r) => r.status === "active");
   const done = rows.filter((r) => r.status === "paid_off");
   const left = (r: Row) => r.installments.filter((i) => i.status !== "paid").reduce((s, i) => s + i.amount_centavos, 0);
+  const credit = availableCredit(
+    lenders.map((l) => ({ ...l, credit_limit_centavos: l.credit_limit_centavos ?? null })),
+    rows.filter((r) => r.status === "active").map((r) => ({ lender_id: lenderIdOf(r), installments: r.installments })),
+    creditLines,
+  );
   const totalLeft = active.reduce((s, r) => s + left(r), 0) + creditLines.reduce((s, c) => s + c.balance_centavos, 0);
 
   return (
@@ -66,6 +80,7 @@ export default async function UtangPage() {
           </div>
         ) : (
           <ActionForm action={createUtang} className="grid grid-cols-2 gap-3">
+            <ImageAutofill kind="utang" />
             <Label className="col-span-2">
               Lender
               <Select name="lender_id" required defaultValue="">
@@ -110,6 +125,12 @@ export default async function UtangPage() {
             <p className="col-span-2 text-xs text-muted-foreground">
               Enter what the app shows. Fees = total − borrowed. Installments split the total evenly; the last one takes any extra centavos.
             </p>
+            {settings.monthly_salary_centavos > 0 && (
+              <label className="col-span-2 flex items-center gap-2 text-sm">
+                <input type="checkbox" name="over_cap_ok" className="h-4 w-4 accent-[var(--primary)]" />
+                Add anyway if it goes over my {formatPeso(utangCap(settings))} monthly cap
+              </label>
+            )}
             <SubmitButton className="col-span-2">Add utang</SubmitButton>
           </ActionForm>
         )}
@@ -148,6 +169,50 @@ export default async function UtangPage() {
           );
         })}
       </div>
+
+      {lenders.length > 0 && (
+        <section id="available" className="grid scroll-mt-4 gap-2">
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-semibold">Available credit / loan</h2>
+            {credit.tracked > 0 && <span className="text-sm text-muted-foreground tabular">{formatPeso(credit.available)} available</span>}
+          </div>
+          <Card className="grid gap-3">
+            <p className="text-xs text-muted-foreground">
+              Enter the limit or loan offer each app shows. Available = limit − what you still owe that lender. Leave blank to not track.
+            </p>
+            {credit.rows.map((r) => (
+              <div key={r.id} className="grid gap-1">
+                <div className="flex items-baseline justify-between text-sm">
+                  <span className="font-medium">{r.name}</span>
+                  <span className="tabular">
+                    {r.available == null ? (
+                      <span className="text-muted-foreground">owe {formatPeso(r.used)}</span>
+                    ) : (
+                      <>
+                        <b>{formatPeso(r.available)}</b> <span className="text-muted-foreground">of {formatPeso(r.limit ?? 0)}</span>
+                      </>
+                    )}
+                  </span>
+                </div>
+                {r.limit != null && r.limit > 0 && <Progress value={(r.used / r.limit) * 100} />}
+                <ActionForm action={setLenderLimit} className="flex gap-2">
+                  <input type="hidden" name="id" value={r.id} />
+                  <Input
+                    name="limit"
+                    inputMode="decimal"
+                    placeholder="Limit (₱)"
+                    defaultValue={lenders.find((l) => l.id === r.id)?.credit_limit_centavos != null ? centavosToInput(lenders.find((l) => l.id === r.id)!.credit_limit_centavos!) : ""}
+                    aria-label={`${r.name} limit`}
+                    className="h-8 tabular"
+                    key={String(r.limit)}
+                  />
+                  <SubmitButton size="sm" variant="outline" className="h-8">Save</SubmitButton>
+                </ActionForm>
+              </div>
+            ))}
+          </Card>
+        </section>
+      )}
 
       <CreditLines lines={creditLines} lenders={lenders} wallets={wallets} today={today} />
 

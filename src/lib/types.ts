@@ -10,7 +10,7 @@ export type Wallet = {
   archived: boolean;
 };
 
-export type Lender = { id: string; name: string; kind: LenderKind };
+export type Lender = { id: string; name: string; kind: LenderKind; credit_limit_centavos?: number | null };
 
 export type Utang = {
   id: string;

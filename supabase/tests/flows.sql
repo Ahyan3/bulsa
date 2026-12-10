@@ -46,6 +46,22 @@ do $$ begin
   assert public.next_schedule_date('2027-02-15', '{15,30}') = '2027-02-28', 'feb clamp';
 end $$;
 
+-- Auto allowance: explicit amount is credited and remembered
+select receive_allowance((select id from allowances), 180000) = '2027-01-30';
+do $$ begin
+  assert (select balance_centavos from wallets where name='GoTyme') = 780000, 'auto amount credited';
+  assert (select amount_centavos from allowances) = 180000, 'auto amount stored';
+end $$;
+update wallets set balance_centavos = 600000 where name='GoTyme';
+
+-- Profile settings + lender limit
+insert into settings (user_id, monthly_salary_centavos, utang_cap_percent, savings_percent, display_name)
+values ('11111111-1111-1111-1111-111111111111', 2000000, 30, 10, 'Ahyan');
+update lenders set credit_limit_centavos = 1000000 where name = 'BillEase';
+do $$ begin
+  assert (select monthly_salary_centavos from settings) = 2000000, 'salary saved';
+end $$;
+
 -- Expense, income, transfer, then delete reverses them
 select record_cash((select id from wallets where name='GCash'), 'expense', 12550, 'food', 'jollibee') as exp_id \gset
 select transfer_between((select id from wallets where name='GoTyme'), (select id from wallets where name='GCash'), 100000) as tr_id \gset
@@ -78,6 +94,7 @@ do $$ begin
   assert (select count(*) from wallets) = 0, 'rls wallets';
   assert (select count(*) from installments) = 0, 'rls installments';
   assert (select count(*) from transactions) = 0, 'rls transactions';
+  assert (select count(*) from settings) = 0, 'rls settings';
 end $$;
 do $$ begin
   perform pay_installment((select id from installments limit 1), (select id from wallets limit 1));
