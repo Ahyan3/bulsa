@@ -23,9 +23,18 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 - Light / Dark / Auto theme, saved per device.
 - Fill from screenshot: utang, credit line, spending and wallet forms read a screenshot with AI (Vercel AI Gateway, `anthropic/claude-haiku-5.5`; override with `BULSA_EXTRACT_MODEL`). On Vercel it authenticates with the project's OIDC token; locally set `AI_GATEWAY_API_KEY`.
 
+- Password sign-in: set it in Profile. The emailed link still works.
+
+## Android app (`android/`)
+
+A small native app that opens the live site full screen. Tapping the emailed link opens a browser page whose "Open Bulsa" button finishes sign-in in the app; "Paste sign-in link" (or sharing the link to Bulsa) also works. It adds screenshot upload, an offline page, and a 9 AM Manila reminder for dues that are late or due within 3 days. Reminders use the list from the last time the app was open.
+
+Build with `android/build.sh` (JDK 17+, Android SDK platform 35 and build-tools 35.0.0). It uses no Gradle and no libraries. Raise `VERSION_CODE` for each release and sign with the same keystore, which is kept outside this repo; a different key means uninstalling first.
+
 ## Tests
 
 - `npm test`: money and date helpers.
+- `android/build.sh` runs the app's link and reminder checks before it builds.
 - `PGURL=postgres://... npm run test:db`: applies the migration to a throwaway local Postgres and checks installments, payments, allowance dates, transfers, credit lines and RLS isolation.
 
 ## Rules

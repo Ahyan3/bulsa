@@ -22,6 +22,24 @@ export function daysBetween(from: string, to: string): number {
   );
 }
 
+/**
+ * First payday after `after`, from days of the month (15, 30). Days past the end of a month land on its
+ * last day. Mirrors public.next_schedule_date in SQL.
+ */
+export function nextPayday(after: string, days: number[]): string {
+  const [y, m] = after.split("-").map(Number);
+  for (let i = 0; i < 2; i++) {
+    const last = new Date(Date.UTC(y, m + i, 0)).getUTCDate();
+    const first = new Date(Date.UTC(y, m - 1 + i, 1)).toISOString().slice(0, 8);
+    const next = days
+      .map((d) => `${first}${String(Math.min(d, last)).padStart(2, "0")}`)
+      .sort()
+      .find((d) => d > after);
+    if (next) return next;
+  }
+  return addDays(after, 30);
+}
+
 /** "2026-12-15" -> "Tue, Dec 15" */
 export function formatDate(date: string, withYear = false): string {
   return new Intl.DateTimeFormat("en-PH", {

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bulsa</string>
+    <string name="paste_link">Paste sign-in link</string>
+    <string name="bad_link">That is not a Bulsa sign-in link. Copy the link from the email first.</string>
+    <string name="offline_title">Can\'t reach Bulsa</string>
+    <string name="offline_text">Check your internet connection, then try again.</string>
+    <string name="retry">Try again</string>
+    <string name="no_app">No app can open this.</string>
+    <string name="channel_dues">Due reminders</string>
+</resources>

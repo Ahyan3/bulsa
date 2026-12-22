@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { sendMagicLink } from "./actions";
+import { sendMagicLink, signInWithPassword } from "./actions";
+import { authErrorText } from "@/lib/auth-errors";
 import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { SubmitButton } from "@/components/submit-button";
@@ -25,18 +26,29 @@ async function Login({ searchParams }: { searchParams: SP }) {
       <Card>
         {sent ? (
           <p className="text-sm">
-            Check <b>{sent}</b> for a sign-in link. Open it on this device.
+            Check <b>{sent}</b> for a sign-in link and tap it on this device. If you asked for it in the Bulsa app, tap{" "}
+            <b>Open Bulsa</b> on the page that opens.
           </p>
         ) : (
-          <form action={sendMagicLink} className="grid gap-4">
+          <form action={signInWithPassword} className="grid gap-4">
             <Label>
               Email
               <Input name="email" type="email" autoComplete="email" required placeholder="you@email.com" />
             </Label>
-            <SubmitButton pendingText="Sending…">Email me a sign-in link</SubmitButton>
+            <Label>
+              Password
+              <Input name="password" type="password" autoComplete="current-password" />
+            </Label>
+            <SubmitButton pendingText="Please wait…">Sign in</SubmitButton>
+            <SubmitButton variant="outline" formAction={sendMagicLink} pendingText="Please wait…">
+              Email me a link instead
+            </SubmitButton>
+            <p className="text-xs text-muted-foreground">
+              No password yet? Use the email link once, then set one in Profile.
+            </p>
           </form>
         )}
-        {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
+        {error && <p className="mt-3 text-sm text-destructive">{authErrorText(error)}</p>}
       </Card>
     </main>
   );

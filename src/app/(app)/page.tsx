@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { formatPeso } from "@/lib/money";
-import { addDays, formatDate, manilaToday, relativeDue } from "@/lib/dates";
+import { addDays, formatDate, manilaToday, nextPayday, relativeDue } from "@/lib/dates";
 import { Badge, Card, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { ActionForm } from "@/components/action-form";
@@ -53,7 +53,9 @@ export default async function Dashboard() {
   const creditOwed = creditLines.reduce((s, c) => s + c.balance_centavos, 0);
   const utangLeft = unpaid.reduce((s, i) => s + i.amount_centavos, 0) + creditOwed;
   const nextAllowance = allowances[0] ?? null;
-  const horizon = nextAllowance?.next_date ?? addDays(today, 30);
+  // An allowance that is due today or overdue isn't in a wallet yet, so budget up to the payday after it.
+  const paydays = allowances.map((a) => (a.next_date > today ? a.next_date : nextPayday(today, a.schedule_days)));
+  const horizon = paydays.length ? paydays.sort()[0] : addDays(today, 30);
   const creditDue = creditLines.filter((c) => c.min_due_centavos > 0 && c.next_due_date <= horizon);
   const dueBeforeSum =
     unpaid.filter((i) => i.due_date <= horizon).reduce((s, i) => s + i.amount_centavos, 0) +

@@ -466,6 +466,16 @@ export async function saveProfile(_prev: ActionState, fd: FormData): Promise<Act
   });
 }
 
+export async function setPassword(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const password = String(fd.get("password") ?? "");
+    if (password.length < 8) throw new Error("Password: use at least 8 characters");
+    if (password !== String(fd.get("confirm") ?? "")) throw new Error("The two passwords don't match");
+    const supabase = await createClient();
+    check((await supabase.auth.updateUser({ password })).error);
+  });
+}
+
 export async function setAllowanceAuto(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     const supabase = await createClient();
