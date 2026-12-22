@@ -1,15 +1,20 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { dbErrorText, FormError, must } from "@/lib/errors";
 import { formatPeso } from "@/lib/money";
-import { formatDate, manilaToday, relativeDue } from "@/lib/dates";
+import { addDays, formatDate, manilaToday, relativeDue } from "@/lib/dates";
 import { Badge, Card, Progress } from "@/components/ui/card";
-import { Input, Select } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { Collapsible } from "@/components/collapsible";
 import { ActionForm } from "@/components/action-form";
+import { ConfirmButton } from "@/components/confirm-button";
+import { PayForm } from "@/components/pay-form";
 import { SubmitButton } from "@/components/submit-button";
 import { FREQUENCY_LABEL, type Installment, type Utang, type Wallet } from "@/lib/types";
-import { deleteUtang, payInstallment, renameUtang, unpayInstallment } from "../../actions";
+import { deleteUtang, renameUtang, unpayInstallment } from "../../actions";
+
+export const metadata = { title: "Utang" };
 
 export default async function UtangDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -20,22 +25,26 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
     supabase.from("installments").select("*").eq("utang_id", id).order("seq"),
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").eq("archived", false).order("created_at"),
   ]);
+  // 22P02: the address isn't a real id.
+  if (utangRes.error?.code === "22P02") notFound();
+  if (utangRes.error) throw new FormError(dbErrorText(utangRes.error));
   if (!utangRes.data) notFound();
   const u = utangRes.data as Utang & { lender: { name: string } | null };
-  const items = (instRes.data ?? []) as Installment[];
-  const wallets = (walletRes.data ?? []) as Wallet[];
+  const items = (must(instRes) ?? []) as Installment[];
+  const wallets = (must(walletRes) ?? []) as Wallet[];
   const walletName = new Map(wallets.map((w) => [w.id, w.name]));
 
   const paid = items.filter((i) => i.status === "paid");
   const left = items.filter((i) => i.status !== "paid").reduce((s, i) => s + i.amount_centavos, 0);
   const fees = u.total_payable_centavos - u.principal_centavos;
+  const nextUnpaid = items.find((i) => i.status !== "paid");
   const lastDue = items.at(-1)?.due_date;
 
   return (
     <div className="grid gap-4">
-      <Link href="/utang" className="text-sm text-primary">← Utang</Link>
+      <Link href="/utang" className="flex min-h-9 w-fit items-center text-sm font-medium text-primary">← Utang</Link>
       <header>
-        <h1 className="text-2xl font-bold tracking-tight">{u.title}</h1>
+        <h1 className="break-words text-2xl font-bold tracking-tight">{u.title}</h1>
         <p className="text-sm text-muted-foreground">
           {u.lender?.name} · {FREQUENCY_LABEL[u.frequency]} · borrowed {formatDate(u.start_date, true)}
         </p>
@@ -51,7 +60,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
             <p className="text-right text-xs text-muted-foreground">Ends {formatDate(lastDue, true)}</p>
           )}
         </div>
-        <Progress value={(paid.length / items.length) * 100} />
+        <Progress value={items.length ? (paid.length / items.length) * 100 : 0} />
         <dl className="grid grid-cols-3 gap-2 text-xs">
           <div>
             <dt className="text-muted-foreground">Borrowed</dt>
@@ -70,21 +79,21 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
 
       <section className="grid gap-2">
         <h2 className="font-semibold">Installments</h2>
-        {items.map((i) => {
-          const isLate = i.status !== "paid" && i.due_date < today;
-          return (
+        {items.map((i) => (
             <Card key={i.id} className="grid gap-2">
               <div className="flex items-center justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <p className="font-medium">
                     {i.seq}/{items.length} · {formatDate(i.due_date, true)}
                   </p>
                   {i.status === "paid" ? (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="truncate text-xs text-muted-foreground">
                       Paid{i.paid_from_wallet_id ? ` from ${walletName.get(i.paid_from_wallet_id) ?? "a hidden wallet"}` : ""}
                     </p>
                   ) : (
-                    <Badge tone={isLate ? "danger" : "default"}>{isLate ? "Late · " : ""}{relativeDue(i.due_date, today)}</Badge>
+                    <Badge tone={i.due_date < today ? "danger" : i.due_date <= addDays(today, 3) ? "warn" : "default"}>
+                      {relativeDue(i.due_date, today)}
+                    </Badge>
                   )}
                 </div>
                 <p className={`font-semibold tabular ${i.status === "paid" ? "text-muted-foreground line-through" : ""}`}>
@@ -92,37 +101,33 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
                 </p>
               </div>
               {i.status === "paid" ? (
-                <ActionForm action={unpayInstallment}>
+                <ActionForm action={unpayInstallment} success="Payment undone. Balance put back.">
                   <input type="hidden" name="installment_id" value={i.id} />
-                  <button className="text-xs text-muted-foreground hover:underline">Undo payment</button>
+                  <ConfirmButton confirm="Tap again to undo">Undo payment</ConfirmButton>
                 </ActionForm>
               ) : wallets.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
                   <Link href="/wallets" className="text-primary underline">Add a wallet</Link> to record payments.
                 </p>
+              ) : i.id === nextUnpaid?.id || i.due_date <= today ? (
+                <PayForm id={i.id} amount={i.amount_centavos} title={u.title} wallets={wallets} />
               ) : (
-                <ActionForm action={payInstallment} className="flex gap-2">
-                  <input type="hidden" name="installment_id" value={i.id} />
-                  <Select name="wallet_id" aria-label="Pay from" defaultValue={wallets[0].id} className="h-9">
-                    {wallets.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name} ({formatPeso(w.balance_centavos)})
-                      </option>
-                    ))}
-                  </Select>
-                  <SubmitButton size="sm" className="h-9" pendingText="Paying…">Mark paid</SubmitButton>
-                </ActionForm>
+                <details>
+                  <summary className="-mb-2 flex min-h-9 cursor-pointer items-center text-sm font-medium text-primary">Pay early</summary>
+                  <div className="mt-3">
+                    <PayForm id={i.id} amount={i.amount_centavos} title={u.title} wallets={wallets} />
+                  </div>
+                </details>
               )}
             </Card>
-          );
-        })}
+        ))}
       </section>
 
       <Collapsible summary="Rename">
-        <ActionForm action={renameUtang} className="flex gap-2">
+        <ActionForm action={renameUtang} success="Renamed" className="flex gap-2">
           <input type="hidden" name="id" value={u.id} />
-          <Input name="title" defaultValue={u.title} aria-label="Name" className="h-9" />
-          <SubmitButton size="sm" variant="outline" className="h-9">Save</SubmitButton>
+          <Input name="title" defaultValue={u.title} aria-label="Name" required maxLength={100} />
+          <SubmitButton variant="outline">Save</SubmitButton>
         </ActionForm>
       </Collapsible>
 
@@ -132,7 +137,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
           <p className="text-sm text-muted-foreground">
             Removes it and its installments. Wallet balances from past payments stay as they are; undo payments first if you want them back.
           </p>
-          <SubmitButton variant="destructive" pendingText="Deleting…">Delete utang</SubmitButton>
+          <ConfirmButton confirm="Tap again to delete for good" className="min-h-11 justify-center border border-border text-destructive">Delete utang</ConfirmButton>
         </ActionForm>
       </Collapsible>
     </div>

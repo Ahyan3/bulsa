@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { must } from "@/lib/errors";
 import { centavosToInput, formatPeso } from "@/lib/money";
 import { manilaToday } from "@/lib/dates";
 import { getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
@@ -11,6 +12,8 @@ import { SubmitButton } from "@/components/submit-button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { PasswordForm } from "@/components/password-form";
 import { saveProfile } from "../actions";
+
+export const metadata = { title: "Profile" };
 
 export default async function ProfilePage() {
   const supabase = await createClient();
@@ -29,7 +32,7 @@ export default async function ProfilePage() {
   const salary = settings.monthly_salary_centavos;
   const cap = utangCap(settings);
   const thisMonthDues = duesByMonth(dues).get(month) ?? 0;
-  const payouts = payoutsPerMonth(allowRes.data ?? []) || 2;
+  const payouts = payoutsPerMonth(must(allowRes) ?? []) || 2;
   const { spendable, perPayout } = suggestedAllowance(settings, thisMonthDues, payouts);
   const room = borrowingRoom(settings, dues, month);
 
@@ -49,13 +52,13 @@ export default async function ProfilePage() {
         <Card className="grid gap-3">
           <CardTitle>This month with your salary cap</CardTitle>
           <div className="grid gap-1">
-            <div className="flex justify-between text-sm">
+            <div className="flex flex-wrap justify-between gap-x-3 text-sm">
               <span>Utang due in {new Intl.DateTimeFormat("en-PH", { month: "long", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`))}</span>
               <span className={`tabular font-medium ${thisMonthDues > cap ? "text-destructive" : ""}`}>
                 {formatPeso(thisMonthDues)} / {formatPeso(cap)}
               </span>
             </div>
-            <Progress value={cap > 0 ? (thisMonthDues / cap) * 100 : 100} />
+            <Progress value={cap > 0 ? (thisMonthDues / cap) * 100 : 100} over />
           </div>
           <dl className="grid grid-cols-2 gap-3 text-sm">
             <div>
@@ -76,33 +79,34 @@ export default async function ProfilePage() {
             </div>
           </dl>
           <p className="text-xs text-muted-foreground">
-            Allowances set to <b>Auto</b> on the <Link href="/allowance" className="text-primary underline">Allowance</Link> page receive the suggested amount. New utang that goes over the cap needs a confirm.
+            Allowances set to <b>Auto</b> on the <Link href="/allowance" className="text-primary underline">Allowance</Link> page get the suggested amount. Bulsa asks before saving new utang that goes over the cap.
           </p>
         </Card>
       )}
 
       <Card>
-        <ActionForm action={saveProfile} className="grid grid-cols-2 gap-3">
+        <ActionForm action={saveProfile} success="Profile saved" className="grid grid-cols-2 gap-3">
           <Label className="col-span-2">
             Name
-            <Input name="display_name" defaultValue={settings.display_name ?? ""} placeholder="Ahyan" maxLength={60} />
+            <Input name="display_name" defaultValue={settings.display_name ?? ""} placeholder="Your name" maxLength={60} />
           </Label>
           <Label className="col-span-2">
             Monthly salary / income (₱)
             <Input name="salary" inputMode="decimal" required defaultValue={centavosToInput(salary)} className="tabular" />
-            <span className="text-xs font-normal text-muted-foreground">Set to 0 to turn the salary cap off.</span>
+            <span className="text-xs font-normal text-muted-foreground">Cap and savings are a share of this. Set to 0 to turn the cap off.</span>
           </Label>
           <Label>
-            Utang cap (% of salary)
-            <Input name="utang_cap_percent" type="number" min={0} max={100} required defaultValue={settings.utang_cap_percent} />
+            Utang cap (%)
+            <Input name="utang_cap_percent" type="number" inputMode="numeric" min={0} max={100} required defaultValue={settings.utang_cap_percent} />
           </Label>
           <Label>
-            Savings (% of salary)
-            <Input name="savings_percent" type="number" min={0} max={100} required defaultValue={settings.savings_percent} />
+            Savings (%)
+            <Input name="savings_percent" type="number" inputMode="numeric" min={0} max={100} required defaultValue={settings.savings_percent} />
           </Label>
           <Label className="col-span-2">
-            Savings buffer kept aside from safe-to-spend (₱)
+            Savings buffer (₱)
             <Input name="buffer" inputMode="decimal" required defaultValue={centavosToInput(settings.savings_buffer_centavos)} className="tabular" />
+            <span className="text-xs font-normal text-muted-foreground">Kept out of Safe to spend.</span>
           </Label>
           <SubmitButton className="col-span-2">Save profile</SubmitButton>
         </ActionForm>
@@ -124,19 +128,19 @@ export default async function ProfilePage() {
         <ThemeToggle />
       </Card>
 
-      <Card className="grid gap-2 text-sm">
-        <Link href="/utang#available" className="flex justify-between hover:underline">
+      <Card className="divide-y divide-border py-1 text-sm">
+        <Link href="/utang#available" className="flex min-h-11 items-center justify-between hover:underline">
           <span>Available credit and loans</span>
-          <span className="text-muted-foreground">→</span>
+          <span aria-hidden className="text-muted-foreground">→</span>
         </Link>
-        <Link href="/wallets" className="flex justify-between hover:underline">
+        <Link href="/wallets" className="flex min-h-11 items-center justify-between hover:underline">
           <span>Wallets</span>
-          <span className="text-muted-foreground">→</span>
+          <span aria-hidden className="text-muted-foreground">→</span>
         </Link>
       </Card>
 
       <form action="/auth/signout" method="post">
-        <button className="w-full rounded-md border border-border py-2 text-sm text-destructive hover:bg-muted">Sign out</button>
+        <SubmitButton variant="outline" pendingText="Signing out…" className="w-full text-destructive">Sign out</SubmitButton>
       </form>
     </div>
   );

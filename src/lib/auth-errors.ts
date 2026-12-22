@@ -7,6 +7,7 @@ export const AUTH_ERRORS = {
   other_browser: "That link was asked for somewhere else. Ask for a new one here, then open it in this same browser or app.",
   too_many: "Too many tries. Wait a few minutes, then try again.",
   update_app: "Install the newest Bulsa app to finish there, or ask for a new link below.",
+  offline: "Couldn't reach the sign-in service. Check your connection and try again.",
   unknown: "Sign-in didn't work. Ask for a new link below.",
 } as const;
 
@@ -36,6 +37,7 @@ export function authErrorKey(error: { code?: string | null; name?: string; statu
       return "email";
   }
   if (error.name === "AuthPKCECodeVerifierMissingError") return "other_browser";
+  if (error.name === "AuthRetryableFetchError") return "offline";
   if (error.status === 429) return "too_many";
   return "unknown";
 }

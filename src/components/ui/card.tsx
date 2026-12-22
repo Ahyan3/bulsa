@@ -1,5 +1,6 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { addDays, formatDate, relativeDue } from "@/lib/dates";
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return <div className={cn("rounded-xl border border-border bg-card p-4 shadow-sm", className)} {...props} />;
@@ -22,17 +23,27 @@ export function Badge({
   };
   return (
     <span
-      className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium", tones[tone], className)}
+      className={cn("inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", tones[tone], className)}
       {...props}
     />
   );
 }
 
-export function Progress({ value, className }: { value: number; className?: string }) {
+/** Due date, colored by how close it is: red when late, amber within 3 days. */
+export function DueBadge({ date, today }: { date: string; today: string }) {
+  return (
+    <Badge tone={date < today ? "danger" : date <= addDays(today, 3) ? "warn" : "default"}>
+      {formatDate(date)} · {relativeDue(date, today)}
+    </Badge>
+  );
+}
+
+/** `over`: the bar turns red once it passes 100%. */
+export function Progress({ value, over = false, className }: { value: number; over?: boolean; className?: string }) {
   const pct = Math.max(0, Math.min(100, value));
   return (
     <div className={cn("h-2 w-full overflow-hidden rounded-full bg-muted", className)}>
-      <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
+      <div className={cn("h-full rounded-full", over && value > 100 ? "bg-destructive" : "bg-primary")} style={{ width: `${pct}%` }} />
     </div>
   );
 }
