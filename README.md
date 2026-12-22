@@ -33,7 +33,7 @@ Build with `android/build.sh` (JDK 17+, Android SDK platform 35 and build-tools 
 
 ## Tests
 
-- `npm test`: money and date helpers.
+- `npm test`: money, date, budget and error-message helpers.
 - `android/build.sh` runs the app's link and reminder checks before it builds.
 - `PGURL=postgres://... npm run test:db`: applies the migration to a throwaway local Postgres and checks installments, payments, allowance dates, transfers, credit lines and RLS isolation.
 

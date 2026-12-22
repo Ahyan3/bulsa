@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 
 type Theme = "system" | "light" | "dark";
@@ -35,17 +35,6 @@ function setStoredTheme(t: Theme) {
 export function ThemeToggle({ className }: { className?: string }) {
   const theme = useSyncExternalStore(subscribe, readTheme, () => "system" as Theme);
 
-  useEffect(() => {
-    const mq = matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => readTheme() === "system" && apply("system");
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
-  function choose(t: Theme) {
-    setStoredTheme(t);
-  }
-
   return (
     <div role="radiogroup" aria-label="Theme" className={cn("inline-flex rounded-lg bg-muted p-1", className)}>
       {OPTIONS.map((o) => (
@@ -54,10 +43,10 @@ export function ThemeToggle({ className }: { className?: string }) {
           type="button"
           role="radio"
           aria-checked={theme === o.value}
-          onClick={() => choose(o.value)}
+          onClick={() => setStoredTheme(o.value)}
           className={cn(
-            "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-            theme === o.value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground",
+            "rounded-md px-3 py-2 text-sm font-medium transition-colors",
+            theme === o.value ? "bg-card text-foreground shadow-sm dark:bg-background" : "text-muted-foreground",
           )}
         >
           {o.label}
@@ -78,7 +67,7 @@ export function ThemeQuickSwitch() {
       type="button"
       onClick={flip}
       aria-label="Switch light or dark mode"
-      className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+      className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
     >
       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
         <path className="dark:hidden" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />

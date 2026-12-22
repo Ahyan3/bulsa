@@ -1,12 +1,12 @@
 import { ActionForm } from "@/components/action-form";
 import { ImageAutofill } from "@/components/image-autofill";
+import { ConfirmButton } from "@/components/confirm-button";
 import { SubmitButton } from "@/components/submit-button";
 import { Collapsible } from "@/components/collapsible";
-import { Badge, Card, Progress } from "@/components/ui/card";
+import { Badge, Card, DueBadge, Progress } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
 import { WalletOptions } from "@/components/cash-forms";
 import { centavosToInput, formatPeso } from "@/lib/money";
-import { formatDate, relativeDue } from "@/lib/dates";
 import type { CreditLine, Lender, Wallet } from "@/lib/types";
 import { addCreditLine, deleteCreditLine, payCreditLine, updateCreditLine } from "@/app/(app)/actions";
 
@@ -54,7 +54,7 @@ export function CreditLines({
   const totalOwed = lines.reduce((s, c) => s + c.balance_centavos, 0);
 
   return (
-    <section className="grid gap-2">
+    <section id="credit-lines" className="grid scroll-mt-4 gap-2">
       <div className="flex items-baseline justify-between">
         <h2 className="font-semibold">Credit lines</h2>
         {lines.length > 0 && <span className="text-sm text-muted-foreground tabular">{formatPeso(totalOwed)} owed</span>}
@@ -62,55 +62,58 @@ export function CreditLines({
 
       {lines.map((c) => {
         const used = c.limit_centavos > 0 ? (c.balance_centavos / c.limit_centavos) * 100 : 0;
-        const late = c.min_due_centavos > 0 && c.next_due_date < today;
         return (
           <Card key={c.id} className="grid gap-3">
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="font-medium">{c.name}</p>
+              <div className="min-w-0">
+                <p className="truncate font-medium">{c.name}</p>
                 <p className="text-xs text-muted-foreground">
-                  {lenderName.get(c.lender_id)} · {formatPeso(c.limit_centavos - c.balance_centavos)} available
+                  {lenderName.get(c.lender_id)}
                 </p>
               </div>
-              <div className="text-right">
+              <div className="shrink-0 text-right">
                 <p className="font-semibold tabular">{formatPeso(c.balance_centavos)}</p>
-                {c.min_due_centavos > 0 ? (
-                  <Badge tone={late ? "danger" : "default"}>
-                    Min {formatPeso(c.min_due_centavos)} · {formatDate(c.next_due_date)} ({relativeDue(c.next_due_date, today)})
-                  </Badge>
-                ) : (
-                  <Badge tone="success">Min due paid</Badge>
-                )}
+                <p className="text-xs text-muted-foreground tabular">{formatPeso(Math.max(c.limit_centavos - c.balance_centavos, 0))} available</p>
               </div>
             </div>
             <Progress value={used} />
+            <div className="flex items-center justify-between gap-3 text-sm">
+              {c.min_due_centavos > 0 ? (
+                <>
+                  <span className="tabular">Minimum due {formatPeso(c.min_due_centavos)}</span>
+                  <DueBadge date={c.next_due_date} today={today} />
+                </>
+              ) : (
+                <Badge tone="success">{c.balance_centavos > 0 ? "Minimum paid" : "Nothing owed"}</Badge>
+              )}
+            </div>
             {wallets.length > 0 && c.balance_centavos > 0 && (
-              <ActionForm action={payCreditLine} className="flex gap-2">
+              <ActionForm action={payCreditLine} success={`${c.name} payment saved`} className="flex gap-2">
                 <input type="hidden" name="id" value={c.id} />
                 <Input
                   name="amount"
                   inputMode="decimal"
                   aria-label="Amount to pay"
                   defaultValue={centavosToInput(c.min_due_centavos || c.balance_centavos)}
-                  className="h-9 w-28 shrink-0 tabular"
+                  className="w-28 shrink-0 tabular"
                   key={`${c.min_due_centavos}-${c.balance_centavos}`}
                 />
-                <Select name="wallet_id" aria-label="Pay from" defaultValue={wallets[0].id} className="h-9 min-w-0">
+                <Select name="wallet_id" aria-label="Pay from" defaultValue={wallets[0].id}>
                   <WalletOptions wallets={wallets} />
                 </Select>
-                <SubmitButton size="sm" className="h-9" pendingText="…">Pay</SubmitButton>
+                <SubmitButton pendingText="…">Pay</SubmitButton>
               </ActionForm>
             )}
             <details className="text-sm">
-              <summary className="cursor-pointer text-xs text-muted-foreground">Update from new statement</summary>
-              <ActionForm action={updateCreditLine} className="mt-3 grid grid-cols-2 gap-3">
+              <summary className="-mb-2 flex min-h-9 cursor-pointer items-center text-sm font-medium text-primary">Update or delete</summary>
+              <ActionForm action={updateCreditLine} success="Statement saved" className="mt-3 grid grid-cols-2 gap-3">
                 <input type="hidden" name="id" value={c.id} />
                 <StatementFields c={c} />
                 <SubmitButton className="col-span-2" variant="outline">Save statement</SubmitButton>
               </ActionForm>
-              <ActionForm action={deleteCreditLine} className="mt-2">
+              <ActionForm action={deleteCreditLine} success="Credit line deleted" className="mt-2">
                 <input type="hidden" name="id" value={c.id} />
-                <button className="text-xs text-destructive hover:underline">Delete credit line</button>
+                <ConfirmButton confirm="Tap again to delete">Delete credit line</ConfirmButton>
               </ActionForm>
             </details>
           </Card>
@@ -119,9 +122,9 @@ export function CreditLines({
 
       <Collapsible summary="Add credit line (GCredit, Maya Credit)">
         {lenders.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Add lenders first.</p>
+          <p className="text-sm text-muted-foreground">Add your lenders first, under Add utang.</p>
         ) : (
-          <ActionForm action={addCreditLine} resetOnSuccess className="grid grid-cols-2 gap-3">
+          <ActionForm action={addCreditLine} resetOnSuccess success="Credit line added" className="grid grid-cols-2 gap-3">
             <ImageAutofill kind="credit_line" />
             <Label>
               Lender
@@ -133,7 +136,7 @@ export function CreditLines({
             </Label>
             <Label>
               Name
-              <Input name="name" required defaultValue={pickable[0]?.name.replace(/^GCash /, "") ?? ""} />
+              <Input name="name" maxLength={60} placeholder="Same as lender" />
             </Label>
             <StatementFields />
             <SubmitButton className="col-span-2">Add credit line</SubmitButton>

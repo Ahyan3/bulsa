@@ -5,7 +5,9 @@ import type { ExtractKind } from "@/lib/extract";
 
 /** Shrinks a photo to fit the upload limit and strips metadata. */
 async function toDataUrl(file: File, max = 1600): Promise<string> {
-  const bmp = await createImageBitmap(file);
+  const bmp = await createImageBitmap(file).catch(() => {
+    throw new Error("That file isn't an image Bulsa can read. Try a screenshot.");
+  });
   const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bmp.width * scale);
@@ -50,9 +52,11 @@ export function ImageAutofill({ kind }: { kind: ExtractKind }) {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ kind, image }),
+      }).catch(() => {
+        throw new Error("Couldn't connect. Check your internet and try again.");
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Something went wrong");
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.fields) throw new Error(json.error ?? "Couldn't read that image. Try again.");
       const fields = json.fields as Record<string, string>;
       let filled = 0;
       for (const [k, v] of Object.entries(fields)) if (setField(form, ALIASES[k] ?? k, v)) filled++;
@@ -77,7 +81,7 @@ export function ImageAutofill({ kind }: { kind: ExtractKind }) {
         type="button"
         disabled={status.busy}
         onClick={() => input.current?.click()}
-        className="inline-flex h-9 items-center gap-2 rounded-md border border-dashed border-primary px-3 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
+        className="inline-flex h-10 items-center gap-2 rounded-md border border-dashed border-primary px-3 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
       >
         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
           <rect x="3" y="5" width="18" height="14" rx="2" />
@@ -87,7 +91,7 @@ export function ImageAutofill({ kind }: { kind: ExtractKind }) {
         {status.busy ? "Reading…" : "Fill from screenshot"}
       </button>
       {status.msg && !status.busy && (
-        <span className={`text-xs ${status.error ? "text-destructive" : "text-muted-foreground"}`}>{status.msg}</span>
+        <span role="status" className={`text-xs ${status.error ? "text-destructive" : "text-muted-foreground"}`}>{status.msg}</span>
       )}
     </div>
   );

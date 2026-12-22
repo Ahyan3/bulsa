@@ -17,7 +17,7 @@ export function WalletOptions({ wallets }: { wallets: Wallet[] }) {
 /** Log money spent or received. Changes the wallet balance. */
 export function CashForm({ wallets, type = "expense", today }: { wallets: Wallet[]; type?: "expense" | "income"; today: string }) {
   return (
-    <ActionForm action={recordCash} resetOnSuccess className="grid grid-cols-2 gap-3">
+    <ActionForm action={recordCash} resetOnSuccess success={type === "expense" ? "Spending logged" : "Income logged"} className="grid grid-cols-2 gap-3">
       <input type="hidden" name="type" value={type} />
       {type === "expense" && <ImageAutofill kind="expense" />}
       <Label>
@@ -57,7 +57,7 @@ export function CashForm({ wallets, type = "expense", today }: { wallets: Wallet
 
 export function TransferForm({ wallets }: { wallets: Wallet[] }) {
   return (
-    <ActionForm action={transfer} resetOnSuccess className="grid grid-cols-2 gap-3">
+    <ActionForm action={transfer} resetOnSuccess success="Transfer saved" className="grid grid-cols-2 gap-3">
       <Label>
         From
         <Select name="from_wallet_id" defaultValue={wallets[0]?.id}>

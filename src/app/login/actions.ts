@@ -2,26 +2,27 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { authErrorKey } from "@/lib/auth-errors";
+import type { ActionState } from "@/app/(app)/actions";
+import { AUTH_ERRORS, authErrorKey, authErrorText } from "@/lib/auth-errors";
 import { createClient } from "@/lib/supabase/server";
 
 const EMAIL_RE = /^\S+@\S+\.\S+$/;
 
-export async function signInWithPassword(formData: FormData) {
+export async function signInWithPassword(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
-  if (!EMAIL_RE.test(email)) redirect("/login?error=email");
-  if (!password) redirect("/login?error=no_password");
+  if (!EMAIL_RE.test(email)) return { error: AUTH_ERRORS.email };
+  if (!password) return { error: AUTH_ERRORS.no_password };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) redirect(`/login?error=${authErrorKey(error)}`);
+  if (error) return { error: authErrorText(authErrorKey(error)) };
   redirect("/");
 }
 
-export async function sendMagicLink(formData: FormData) {
+export async function sendMagicLink(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const email = String(formData.get("email") ?? "").trim();
-  if (!EMAIL_RE.test(email)) redirect("/login?error=email");
+  if (!EMAIL_RE.test(email)) return { error: AUTH_ERRORS.email };
 
   const h = await headers();
   const origin = h.get("origin") ?? `https://${h.get("host")}`;
@@ -30,6 +31,6 @@ export async function sendMagicLink(formData: FormData) {
     email,
     options: { emailRedirectTo: `${origin}/auth/callback` },
   });
-  if (error) redirect(`/login?error=${authErrorKey(error)}`);
-  redirect(`/login?sent=${encodeURIComponent(email)}`);
+  if (error) return { error: authErrorText(authErrorKey(error)) };
+  return { ok: Date.now() };
 }

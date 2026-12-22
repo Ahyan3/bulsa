@@ -1,9 +1,12 @@
 import { createServerClient } from "@supabase/ssr";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 
 // Uses the publishable (anon) key only. RLS protects every row.
 export async function createClient() {
   const cookieStore = await cookies();
+  // Session checks and "today" both read the clock, so pages stop prerendering here and show their placeholder.
+  await io();
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,

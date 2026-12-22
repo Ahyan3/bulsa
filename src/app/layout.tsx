@@ -6,7 +6,7 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Bulsa",
+  title: { default: "Bulsa", template: "%s · Bulsa" },
   description: "Utang and allowance, in one pocket.",
   icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: "Bulsa", statusBarStyle: "default" },
@@ -21,8 +21,8 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-// Runs before paint so the page never flashes the wrong theme.
-const themeScript = `(function(){try{var t=localStorage.getItem('theme')||'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d)}catch(e){}})()`;
+// Runs before paint so the page never flashes the wrong theme, and follows the phone while on Auto.
+const themeScript = `(function(){try{var m=matchMedia('(prefers-color-scheme: dark)');var f=function(){var t=localStorage.getItem('theme')||'system';document.documentElement.classList.toggle('dark',t==='dark'||(t==='system'&&m.matches))};f();m.addEventListener('change',f)}catch(e){}})()`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { ConfirmButton } from "@/components/confirm-button";
+import { must } from "@/lib/errors";
 import { ImageAutofill } from "@/components/image-autofill";
 import { createClient } from "@/lib/supabase/server";
-import { formatPeso } from "@/lib/money";
-import { formatDate, manilaToday } from "@/lib/dates";
+import { centavosToInput, formatPeso } from "@/lib/money";
+import { addDays, formatDate, manilaToday } from "@/lib/dates";
 import { Badge, Card, Progress } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
 import { Collapsible } from "@/components/collapsible";
@@ -14,7 +16,8 @@ import { addDefaultLenders, addLender, createUtang, deleteLender, setLenderLimit
 import { availableCredit } from "@/lib/credit";
 import { getSettings } from "@/lib/data";
 import { utangCap } from "@/lib/budget";
-import { centavosToInput } from "@/lib/money";
+
+export const metadata = { title: "Utang" };
 
 type Row = {
   id: string;
@@ -27,8 +30,6 @@ type Row = {
   lender: { name: string } | null;
   installments: { amount_centavos: number; status: string; due_date: string }[];
 };
-
-const lenderIdOf = (r: Row) => r.lender_id;
 
 export default async function UtangPage() {
   const supabase = await createClient();
@@ -46,17 +47,17 @@ export default async function UtangPage() {
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").eq("archived", false).order("created_at"),
     getSettings(supabase),
   ]);
-  const creditLines = (creditRes.data ?? []) as CreditLine[];
-  const wallets = (walletRes.data ?? []) as Wallet[];
-  const rows = (utangRes.data ?? []) as unknown as Row[];
-  const lenders = (lenderRes.data ?? []) as Lender[];
+  const creditLines = (must(creditRes) ?? []) as CreditLine[];
+  const wallets = (must(walletRes) ?? []) as Wallet[];
+  const rows = (must(utangRes) ?? []) as unknown as Row[];
+  const lenders = (must(lenderRes) ?? []) as Lender[];
 
   const active = rows.filter((r) => r.status === "active");
   const done = rows.filter((r) => r.status === "paid_off");
   const left = (r: Row) => r.installments.filter((i) => i.status !== "paid").reduce((s, i) => s + i.amount_centavos, 0);
   const credit = availableCredit(
     lenders.map((l) => ({ ...l, credit_limit_centavos: l.credit_limit_centavos ?? null })),
-    rows.filter((r) => r.status === "active").map((r) => ({ lender_id: lenderIdOf(r), installments: r.installments })),
+    active.map((r) => ({ lender_id: r.lender_id, installments: r.installments })),
     creditLines,
   );
   const totalLeft = active.reduce((s, r) => s + left(r), 0) + creditLines.reduce((s, c) => s + c.balance_centavos, 0);
@@ -65,17 +66,17 @@ export default async function UtangPage() {
     <div className="grid gap-4">
       <header>
         <h1 className="text-2xl font-bold tracking-tight">Utang</h1>
-        <p className="text-sm text-muted-foreground tabular">{formatPeso(totalLeft)} left across {active.length + creditLines.length} active</p>
+        <p className="text-sm text-muted-foreground tabular">{totalLeft > 0 ? `${formatPeso(totalLeft)} left to pay` : "Nothing left to pay"}</p>
       </header>
 
       <Collapsible summary="Add utang" open={rows.length === 0}>
         {lenders.length === 0 ? (
           <div className="grid gap-3">
             <p className="text-sm text-muted-foreground">
-              Add the common lenders first: TikTok PayLater, GCash GLoan/GGives/GCredit, Maya, JuanHand, BillEase, Mr. Cash.
+              Start with the usual lenders: TikTok PayLater, GCash, Maya, JuanHand, BillEase and Mr. Cash. You can remove any you don&apos;t use.
             </p>
-            <ActionForm action={addDefaultLenders}>
-              <SubmitButton className="w-full">Add common lenders</SubmitButton>
+            <ActionForm action={addDefaultLenders} success="Lenders added">
+              <SubmitButton className="w-full">Add usual lenders</SubmitButton>
             </ActionForm>
           </div>
         ) : (
@@ -92,10 +93,10 @@ export default async function UtangPage() {
             </Label>
             <Label className="col-span-2">
               What is it for
-              <Input name="title" required placeholder="Earbuds order, GLoan Dec" />
+              <Input name="title" required maxLength={100} placeholder="Earbuds order, GLoan Dec" />
             </Label>
             <Label>
-              Amount borrowed (₱)
+              Borrowed (₱)
               <Input name="principal" inputMode="decimal" required placeholder="3,000.00" className="tabular" />
             </Label>
             <Label>
@@ -104,7 +105,7 @@ export default async function UtangPage() {
             </Label>
             <Label>
               Installments
-              <Input name="count" type="number" min={1} max={120} defaultValue={3} required />
+              <Input name="count" type="number" inputMode="numeric" min={1} max={120} defaultValue={3} required />
             </Label>
             <Label>
               Every
@@ -123,11 +124,11 @@ export default async function UtangPage() {
               <Input name="first_due_date" type="date" required />
             </Label>
             <p className="col-span-2 text-xs text-muted-foreground">
-              Enter what the app shows. Fees = total − borrowed. Installments split the total evenly; the last one takes any extra centavos.
+              Copy what the lender&apos;s app shows. The total is split evenly, and the last installment takes any extra centavos.
             </p>
             {settings.monthly_salary_centavos > 0 && (
               <label className="col-span-2 flex items-center gap-2 text-sm">
-                <input type="checkbox" name="over_cap_ok" className="h-4 w-4 accent-[var(--primary)]" />
+                <input type="checkbox" name="over_cap_ok" className="h-5 w-5 shrink-0 accent-[var(--primary)]" />
                 Add anyway if it goes over my {formatPeso(utangCap(settings))} monthly cap
               </label>
             )}
@@ -136,7 +137,12 @@ export default async function UtangPage() {
         )}
       </Collapsible>
 
-      <div className="grid gap-2">
+      <div className="grid gap-2 empty:hidden">
+        {active.length === 0 && lenders.length > 0 && (
+          <Card className="text-sm text-muted-foreground">
+            {done.length > 0 ? "All paid off. Nice." : "No loans or installments yet. Open Add utang to log one."}
+          </Card>
+        )}
         {active.map((r) => {
           const paid = r.installments.filter((i) => i.status === "paid").length;
           const nextDue = r.installments
@@ -146,17 +152,19 @@ export default async function UtangPage() {
           return (
             <Link key={r.id} href={`/utang/${r.id}`}>
               <Card className="grid gap-2 hover:bg-muted/40">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
+                <div className="grid gap-1">
+                  <div className="flex items-baseline justify-between gap-3">
                     <p className="truncate font-medium">{r.title}</p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="font-semibold tabular">{formatPeso(left(r))}</p>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="truncate text-xs text-muted-foreground">
                       {r.lender?.name} · {FREQUENCY_LABEL[r.frequency]}
                     </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-semibold tabular">{formatPeso(left(r))}</p>
                     {nextDue && (
-                      <Badge tone={nextDue < today ? "danger" : "default"}>Next {formatDate(nextDue)}</Badge>
+                      <Badge tone={nextDue < today ? "danger" : nextDue <= addDays(today, 3) ? "warn" : "default"}>
+                        {nextDue < today ? "Late" : "Next"} · {formatDate(nextDue)}
+                      </Badge>
                     )}
                   </div>
                 </div>
@@ -170,59 +178,68 @@ export default async function UtangPage() {
         })}
       </div>
 
+      <CreditLines lines={creditLines} lenders={lenders} wallets={wallets} today={today} />
+
       {lenders.length > 0 && (
         <section id="available" className="grid scroll-mt-4 gap-2">
-          <div className="flex items-baseline justify-between">
-            <h2 className="font-semibold">Available credit / loan</h2>
-            {credit.tracked > 0 && <span className="text-sm text-muted-foreground tabular">{formatPeso(credit.available)} available</span>}
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="font-semibold">Available credit</h2>
+            {credit.tracked > 0 && <span className="text-sm text-muted-foreground tabular">{formatPeso(credit.available)} left</span>}
           </div>
-          <Card className="grid gap-3">
-            <p className="text-xs text-muted-foreground">
-              Enter the limit or loan offer each app shows. Available = limit − what you still owe that lender. Leave blank to not track.
+          {credit.tracked > 0 && (
+            <Card className="grid gap-4">
+              {credit.rows.map(
+                (r) =>
+                  r.limit != null && (
+                    <div key={r.id} className="grid gap-1.5">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                        <span className="font-medium">{r.name}</span>
+                        <span className="tabular">
+                          <b>{formatPeso(r.available ?? 0)}</b> <span className="text-muted-foreground">of {formatPeso(r.limit)}</span>
+                        </span>
+                      </div>
+                      <Progress value={r.limit > 0 ? (r.used / r.limit) * 100 : 0} over />
+                    </div>
+                  ),
+              )}
+            </Card>
+          )}
+          <Collapsible summary={credit.tracked > 0 ? "Change limits" : "Set your credit limits"}>
+            <p className="mb-3 text-xs text-muted-foreground">
+              Enter the limit or loan offer each app shows. Bulsa takes off what you still owe. Leave it blank to skip a lender.
             </p>
-            {credit.rows.map((r) => (
-              <div key={r.id} className="grid gap-1">
-                <div className="flex items-baseline justify-between text-sm">
-                  <span className="font-medium">{r.name}</span>
-                  <span className="tabular">
-                    {r.available == null ? (
-                      <span className="text-muted-foreground">owe {formatPeso(r.used)}</span>
-                    ) : (
-                      <>
-                        <b>{formatPeso(r.available)}</b> <span className="text-muted-foreground">of {formatPeso(r.limit ?? 0)}</span>
-                      </>
-                    )}
-                  </span>
-                </div>
-                {r.limit != null && r.limit > 0 && <Progress value={(r.used / r.limit) * 100} />}
-                <ActionForm action={setLenderLimit} className="flex gap-2">
-                  <input type="hidden" name="id" value={r.id} />
-                  <Input
-                    name="limit"
-                    inputMode="decimal"
-                    placeholder="Limit (₱)"
-                    defaultValue={lenders.find((l) => l.id === r.id)?.credit_limit_centavos != null ? centavosToInput(lenders.find((l) => l.id === r.id)!.credit_limit_centavos!) : ""}
-                    aria-label={`${r.name} limit`}
-                    className="h-8 tabular"
-                    key={String(r.limit)}
-                  />
-                  <SubmitButton size="sm" variant="outline" className="h-8">Save</SubmitButton>
+            <div className="grid gap-3">
+              {lenders.map((l) => (
+                <ActionForm key={l.id} action={setLenderLimit} success={`${l.name} limit saved`}>
+                  <input type="hidden" name="id" value={l.id} />
+                  <Label>
+                    {l.name}
+                    <span className="flex gap-2">
+                      <Input
+                        name="limit"
+                        inputMode="decimal"
+                        placeholder="Limit (₱)"
+                        defaultValue={l.credit_limit_centavos != null ? centavosToInput(l.credit_limit_centavos) : ""}
+                        className="font-normal tabular"
+                        key={String(l.credit_limit_centavos)}
+                      />
+                      <SubmitButton variant="outline">Save</SubmitButton>
+                    </span>
+                  </Label>
                 </ActionForm>
-              </div>
-            ))}
-          </Card>
+              ))}
+            </div>
+          </Collapsible>
         </section>
       )}
-
-      <CreditLines lines={creditLines} lenders={lenders} wallets={wallets} today={today} />
 
       {done.length > 0 && (
         <Collapsible summary={`Paid off (${done.length})`}>
           <ul className="grid gap-2 text-sm">
             {done.map((r) => (
               <li key={r.id}>
-                <Link href={`/utang/${r.id}`} className="flex justify-between hover:underline">
-                  <span>{r.title}</span>
+                <Link href={`/utang/${r.id}`} className="flex min-h-9 items-center justify-between gap-3 hover:underline">
+                  <span className="truncate">{r.title}</span>
                   <span className="tabular text-muted-foreground">{formatPeso(r.total_payable_centavos)}</span>
                 </Link>
               </li>
@@ -235,20 +252,20 @@ export default async function UtangPage() {
         <Collapsible summary={`Lenders (${lenders.length})`}>
           <ul className="mb-4 grid gap-1 text-sm">
             {lenders.map((l) => (
-              <li key={l.id} className="flex items-center justify-between">
-                <span>{l.name}</span>
-                <ActionForm action={deleteLender} className="flex items-center gap-2">
+              <li key={l.id} className="flex items-center justify-between gap-3">
+                <span className="truncate">{l.name}</span>
+                <ActionForm action={deleteLender} success={`${l.name} removed`}>
                   <input type="hidden" name="id" value={l.id} />
-                  <button className="text-xs text-muted-foreground hover:text-destructive">Remove</button>
+                  <ConfirmButton confirm="Tap again" aria-label={`Remove ${l.name}`}>Remove</ConfirmButton>
                 </ActionForm>
               </li>
             ))}
           </ul>
           <p className="mb-2 text-sm font-medium">Add a lender</p>
-          <ActionForm action={addLender} resetOnSuccess className="grid gap-3">
+          <ActionForm action={addLender} resetOnSuccess success="Lender added" className="grid gap-3">
             <Label>
               Name
-              <Input name="name" required placeholder="Home Credit" />
+              <Input name="name" required maxLength={60} placeholder="Home Credit" />
             </Label>
             <Label>
               Kind
