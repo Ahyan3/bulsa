@@ -33,6 +33,11 @@ export async function proxy(request: NextRequest) {
 
   if (!signedIn && !isPublic) {
     const url = request.nextUrl.clone();
+    // Supabase sends sign-in links to the Site URL when the callback address isn't allow-listed.
+    if (path === "/" && (url.searchParams.has("code") || url.searchParams.has("error_code"))) {
+      url.pathname = "/auth/callback";
+      return NextResponse.redirect(url);
+    }
     url.pathname = "/login";
     url.search = "";
     return NextResponse.redirect(url);

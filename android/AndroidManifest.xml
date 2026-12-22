@@ -23,6 +23,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- The "Open Bulsa" button on /login/finish. The code is useless without the cookie this app holds. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="bulsa" android:host="auth" android:path="/callback" />
+            </intent-filter>
             <!-- Lets you share the sign-in link from the email straight to Bulsa. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

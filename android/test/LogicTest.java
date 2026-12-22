@@ -26,6 +26,10 @@ public final class LogicTest {
         eq(null, Links.fixLocalhost("http://localhost:3000/"));
         eq(null, Links.fixLocalhost("https://example.com/?code=1"));
 
+        eq("https://bulsa-six.vercel.app/auth/callback?code=1-2", Links.fromHandoff("bulsa://auth/callback?code=1-2"));
+        eq(null, Links.fromHandoff("bulsa://auth/callback?code=1&next=https://evil.example"));
+        eq(null, Links.fromHandoff(null));
+
         eq(true, Links.staysInApp(Links.HOME + "utang#available"));
         eq(false, Links.staysInApp("http://" + Links.HOST + "/"));
         eq(false, Links.staysInApp("https://supabase.com/"));

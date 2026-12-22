@@ -13,6 +13,8 @@ final class Links {
 
     private static final Pattern URL = Pattern.compile("https?://[^\\s<>\"]+");
 
+    private static final Pattern HANDOFF = Pattern.compile("bulsa://auth/callback\\?code=([\\w-]{1,128})");
+
     private Links() {}
 
     private static URI parse(String url) {
@@ -52,6 +54,12 @@ final class Links {
         if (u == null || !"localhost".equals(u.getHost()) || u.getRawQuery() == null) return null;
         String q = u.getRawQuery();
         return ("&" + q).contains("&code=") ? HOME + "auth/callback?" + q : null;
+    }
+
+    /** Turns the "Open Bulsa" button's bulsa://auth/callback?code=... into the real callback, or returns null. */
+    static String fromHandoff(String url) {
+        Matcher m = HANDOFF.matcher(url == null ? "" : url);
+        return m.matches() ? HOME + "auth/callback?code=" + m.group(1) : null;
     }
 
     /** Finds the sign-in link in copied or shared text, or returns null. */

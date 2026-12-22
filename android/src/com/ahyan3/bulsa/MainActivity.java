@@ -57,7 +57,7 @@ public final class MainActivity extends Activity {
         int night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         setDark(night == Configuration.UI_MODE_NIGHT_YES); // Until the page loads and says which it uses.
 
-        if (openSignInLink(getIntent())) return;
+        if (state == null && openSignInLink(getIntent())) return;
         if (state == null || web.restoreState(state) == null) web.loadUrl(Links.HOME);
     }
 
@@ -121,7 +121,7 @@ public final class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " BulsaApp/1.0");
+        s.setUserAgentString(s.getUserAgentString() + " BulsaApp/1.1");
         CookieManager.getInstance().setAcceptCookie(true);
         web.addJavascriptInterface(new Bridge(), "BulsaApp");
         web.setWebViewClient(new Client());
@@ -176,7 +176,13 @@ public final class MainActivity extends Activity {
     }
 
     private boolean openSignInLink(Intent intent) {
-        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return false;
+        if (intent == null) return false;
+        if (Intent.ACTION_VIEW.equals(intent.getAction())) {
+            String url = Links.fromHandoff(intent.getDataString());
+            if (url != null) web.loadUrl(url);
+            return url != null;
+        }
+        if (!Intent.ACTION_SEND.equals(intent.getAction())) return false;
         return openSignInLink(intent.getCharSequenceExtra(Intent.EXTRA_TEXT));
     }
 

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { sendMagicLink, signInWithPassword } from "./actions";
+import { authErrorText } from "@/lib/auth-errors";
 import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { SubmitButton } from "@/components/submit-button";
@@ -25,8 +26,8 @@ async function Login({ searchParams }: { searchParams: SP }) {
       <Card>
         {sent ? (
           <p className="text-sm">
-            Check <b>{sent}</b> for a sign-in link. In a browser, open it on this device. In the Bulsa app, copy the
-            link from the email, then tap <b>Paste sign-in link</b> below.
+            Check <b>{sent}</b> for a sign-in link and tap it on this device. If you asked for it in the Bulsa app, tap{" "}
+            <b>Open Bulsa</b> on the page that opens.
           </p>
         ) : (
           <form action={signInWithPassword} className="grid gap-4">
@@ -47,7 +48,7 @@ async function Login({ searchParams }: { searchParams: SP }) {
             </p>
           </form>
         )}
-        {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
+        {error && <p className="mt-3 text-sm text-destructive">{authErrorText(error)}</p>}
       </Card>
     </main>
   );
