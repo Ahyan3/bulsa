@@ -9,6 +9,7 @@ import { Input, Label } from "@/components/ui/input";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { PasswordForm } from "@/components/password-form";
 import { saveProfile } from "../actions";
 
 export default async function ProfilePage() {
@@ -105,6 +106,14 @@ export default async function ProfilePage() {
           </Label>
           <SubmitButton className="col-span-2">Save profile</SubmitButton>
         </ActionForm>
+      </Card>
+
+      <Card className="grid gap-3">
+        <div>
+          <p className="font-medium">Password</p>
+          <p className="text-xs text-muted-foreground">Set one to sign in on your phone without an email link.</p>
+        </div>
+        <PasswordForm email={email} />
       </Card>
 
       <Card className="flex items-center justify-between gap-3">

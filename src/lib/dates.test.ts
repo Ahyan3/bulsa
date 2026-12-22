@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addDays, daysBetween, manilaToday, relativeDue } from "./dates.ts";
+import { addDays, daysBetween, manilaToday, nextPayday, relativeDue } from "./dates.ts";
 
 test("addDays crosses months and years", () => {
   assert.equal(addDays("2026-12-30", 3), "2027-01-02");
@@ -17,4 +17,12 @@ test("daysBetween and relativeDue", () => {
 
 test("manilaToday is a plain date", () => {
   assert.match(manilaToday(), /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test("nextPayday is the first schedule day after a date", () => {
+  assert.equal(nextPayday("2026-12-14", [15, 30]), "2026-12-15");
+  assert.equal(nextPayday("2026-12-15", [30, 15]), "2026-12-30");
+  assert.equal(nextPayday("2026-12-30", [15, 30]), "2027-01-15");
+  assert.equal(nextPayday("2027-02-15", [15, 30]), "2027-02-28");
+  assert.equal(nextPayday("2027-01-31", [31]), "2027-02-28");
 });

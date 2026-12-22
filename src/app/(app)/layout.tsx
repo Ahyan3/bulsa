@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { AppSync } from "@/components/app-sync";
 import { Nav } from "@/components/nav";
 
 function Loading() {
@@ -20,6 +21,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </main>
       <Suspense fallback={null}>
         <Nav />
+      </Suspense>
+      <Suspense fallback={null}>
+        <AppSync />
       </Suspense>
     </>
   );
