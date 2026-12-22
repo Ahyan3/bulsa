@@ -7,6 +7,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -19,6 +20,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -43,6 +45,7 @@ public final class MainActivity extends Activity {
     private Button paste;
     private ValueCallback<Uri[]> fileCallback;
     private boolean failed;
+    private boolean pageGone;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -51,6 +54,8 @@ public final class MainActivity extends Activity {
         setUpWebView();
         setContentView(root);
         fitSystemBars();
+        int night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        setDark(night == Configuration.UI_MODE_NIGHT_YES); // Until the page loads and says which it uses.
 
         if (openSignInLink(getIntent())) return;
         if (state == null || web.restoreState(state) == null) web.loadUrl(Links.HOME);
@@ -152,6 +157,10 @@ public final class MainActivity extends Activity {
     }
 
     private void retry() {
+        if (pageGone) {
+            recreate();
+            return;
+        }
         String url = web.getUrl();
         if (Links.isApp(url)) web.reload();
         else web.loadUrl(Links.HOME);
@@ -160,6 +169,7 @@ public final class MainActivity extends Activity {
     /* Sign-in links ------------------------------------------------------ */
 
     private void pasteLink() {
+        if (pageGone) return;
         ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
         CharSequence text = clip != null && clip.getItemCount() > 0 ? clip.getItemAt(0).coerceToText(this) : null;
         openSignInLink(text);
@@ -180,6 +190,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (pageGone) return;
         openSignInLink(intent);
     }
 
@@ -223,6 +234,16 @@ public final class MainActivity extends Activity {
             view.evaluateJavascript("(function(){var r=document.documentElement,f=function(){"
                     + "BulsaApp.setDark(r.classList.contains('dark'))};f();"
                     + "new MutationObserver(f).observe(r,{attributes:true,attributeFilter:['class']})})()", null);
+        }
+
+        /** Android can kill the page to free memory: start it again. After a crash, wait for a tap so it can't loop. */
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            getIntent().setAction(Intent.ACTION_MAIN); // Don't reuse a shared sign-in link.
+            pageGone = true;
+            if (detail.didCrash()) offline.setVisibility(View.VISIBLE);
+            else recreate();
+            return true;
         }
 
         @Override
@@ -288,14 +309,14 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
+        if (!pageGone && web.canGoBack()) web.goBack();
         else super.onBackPressed();
     }
 
     @Override
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        web.saveState(state);
+        if (!pageGone) web.saveState(state);
     }
 
     @Override
