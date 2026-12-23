@@ -88,6 +88,51 @@ do $$ begin
   assert (select (balance_centavos, min_due_centavos, next_due_date) from credit_lines) = (250000::bigint, 0::bigint, '2027-01-31'::date), 'min covered';
 end $$;
 
+-- Bills. First payment made outside Bulsa: no wallet changes, the next due moves a month.
+insert into bills (name, amount_centavos, due_day, next_due_date, payments_total)
+values ('ADV160', 800000, 19, '2026-12-19', 36), ('Rent', 100000, 31, '2027-01-31', 2);
+select pay_bill((select id from bills where name='ADV160'), '2026-12-19', 800000, null, '2026-12-19');
+do $$ begin
+  assert (select (next_due_date, payments_made) from bills where name='ADV160') = ('2027-01-19'::date, 1), 'bill moves on';
+  assert (select balance_centavos from wallets where name='GCash') = 383334, 'no wallet touched';
+  assert (select count(*) from transactions where bill_id is not null and wallet_id is null and occurred_on = '2026-12-19') = 1, 'bill payment logged';
+end $$;
+-- The same tap twice doesn't pay the next month
+do $$ begin
+  perform pay_bill((select id from bills where name='ADV160'), '2026-12-19', 800000);
+  raise exception 'should not reach';
+exception when others then
+  assert sqlerrm = 'that one is already paid', 'double pay: ' || sqlerrm;
+end $$;
+-- Day 31 clamps to Feb 28 and goes back to 31; a finished bill takes no more
+select pay_bill((select id from bills where name='Rent'), '2027-01-31', 100000, (select id from wallets where name='GCash'));
+do $$ begin
+  assert (select next_due_date from bills where name='Rent') = '2027-02-28', 'feb clamp';
+  assert (select balance_centavos from wallets where name='GCash') = 283334, 'bill paid from gcash';
+  assert public.next_bill_date('2027-02-28', 31::smallint, 1) = '2027-03-31', 'back to 31';
+  assert public.next_bill_date('2026-12-19', 19::smallint, 35) = '2029-11-19', 'last adv payment';
+end $$;
+select pay_bill((select id from bills where name='Rent'), '2027-02-28', 100000);
+do $$ begin
+  perform pay_bill((select id from bills where name='Rent'), '2027-03-31', 100000);
+  raise exception 'should not reach';
+exception when others then
+  assert sqlerrm = 'that one is already paid', 'finished: ' || sqlerrm;
+end $$;
+-- Undo: latest first, then the wallet gets its money back
+do $$ begin
+  perform undo_bill_payment((select id from transactions where note='Rent' and bill_due_date='2027-01-31'));
+  raise exception 'should not reach';
+exception when others then
+  assert sqlerrm = 'undo the latest payment first', 'undo order: ' || sqlerrm;
+end $$;
+select undo_bill_payment((select id from transactions where note='Rent' and bill_due_date='2027-02-28'));
+select undo_bill_payment((select id from transactions where note='Rent' and bill_due_date='2027-01-31'));
+do $$ begin
+  assert (select (next_due_date, payments_made) from bills where name='Rent') = ('2027-01-31'::date, 0), 'bill undone';
+  assert (select balance_centavos from wallets where name='GCash') = 383334, 'gcash back';
+end $$;
+
 -- RLS: user 2 sees nothing and cannot touch user 1 rows
 select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
 do $$ begin
@@ -95,6 +140,7 @@ do $$ begin
   assert (select count(*) from installments) = 0, 'rls installments';
   assert (select count(*) from transactions) = 0, 'rls transactions';
   assert (select count(*) from settings) = 0, 'rls settings';
+  assert (select count(*) from bills) = 0, 'rls bills';
 end $$;
 do $$ begin
   perform pay_installment((select id from installments limit 1), (select id from wallets limit 1));

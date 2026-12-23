@@ -31,3 +31,5 @@ GoTyme, MariBank, JuanHand and Lazada were showing seasonal icons on that date. 
 | atome.png | Atome PH- Card, Loans, Savings | NEURONCREDIT FINANCING COMPANY INC. | `ph.atome.paylater` |
 | tala.png | Tala: Fast Cash Peso Loan App | Tala Mobile | `ph.com.tala` |
 | lazada.png | Lazada 11.11 Sale of the Year | Lazada Mobile | `com.lazada.android` |
+| claude.png | Claude by Anthropic | Anthropic | `com.anthropic.claude` |
+| honda.png | MyHonda+ Philippines | HPI Developer Account | `com.hpi.app.myhonda` |

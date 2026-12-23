@@ -83,6 +83,18 @@ export type CreditLine = {
   archived: boolean;
 };
 
+/** Something paid on repeat. `next_due_date` is the next unpaid one; `payments_total` null means no end. */
+export type Bill = {
+  id: string;
+  name: string;
+  amount_centavos: number;
+  interval_months: number;
+  due_day: number;
+  next_due_date: string;
+  payments_total: number | null;
+  payments_made: number;
+};
+
 export type TxType = "income" | "expense" | "payment" | "transfer";
 
 export type Transaction = {
@@ -94,6 +106,8 @@ export type Transaction = {
   category: string | null;
   installment_id: string | null;
   credit_line_id: string | null;
+  bill_id: string | null;
+  bill_due_date: string | null;
   occurred_on: string;
   note: string | null;
 };

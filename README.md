@@ -13,12 +13,13 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 
 - Dashboard: safe to spend until next allowance, total balance, utang left, next dues grouped by month, quick "log spending".
 - Utang: loans and BNPL with generated installments (monthly, 15 or 30 days); mark paid from a wallet, undo, rename, delete.
+- Bills: subscriptions, rent, a motorcycle: monthly, every 3 months or yearly, with or without an end. Pay from a wallet or "Not from a wallet", change the amount per payment, undo the latest. Bills count in safe to spend, next dues, the auto allowance and the app's reminders, never in utang or the utang cap.
 - Credit lines (GCredit, Maya Credit): limit, balance, minimum due; pay from a wallet; update from a new statement.
 - Wallets: GoTyme, MariBank, GCash, RCBC, Cash or your own; set balances, rename, hide, delete.
 - Activity: spending, income and transfers between wallets, with this month's totals; delete reverses the balance change.
 - Allowance: schedule by days of month (e.g. 15, 30) with a Received button; savings buffer.
 
-- Profile: name, monthly salary, utang cap % and savings %. The cap warns before new utang goes over it, and "Auto" allowances get salary − this month's dues − savings, split per payout.
+- Profile: name, monthly salary, utang cap % and savings %. The cap warns before new utang goes over it, and "Auto" allowances get salary − this month's dues and bills − savings, split per payout.
 - Available credit/loan: set each lender's limit; available = limit − what you owe that lender.
 - Pickers and add/edit forms open in a dialog (`src/components/modal.tsx`). The lender picker hides lenders you still owe, behind one tap.
 - Bank, e-wallet and lender logos, matched by name (`src/lib/brands.ts`, files in `public/brands/`). Unknown names show initials.
@@ -38,7 +39,7 @@ Build with `android/build.sh` (JDK 17+, Android SDK platform 35 and build-tools 
 
 - `npm test`: money, date, budget and error-message helpers.
 - `android/build.sh` runs the app's link and reminder checks before it builds.
-- `PGURL=postgres://... npm run test:db`: applies the migration to a throwaway local Postgres and checks installments, payments, allowance dates, transfers, credit lines and RLS isolation.
+- `PGURL=postgres://... npm run test:db`: applies the migration to a throwaway local Postgres and checks installments, payments, allowance dates, transfers, credit lines, bills and RLS isolation.
 
 ## Rules
 
