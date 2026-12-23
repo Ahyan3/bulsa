@@ -41,9 +41,9 @@ export default async function ProfilePage() {
   const room = borrowingRoom(settings, dues, month);
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-6">
       <LoadedAt at={now()} />
-      <header className="flex items-center gap-3">
+      <header className="flex items-center gap-3 lg:col-span-2">
         <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary text-lg font-bold text-primary-foreground">
           {initials}
         </div>
@@ -53,6 +53,7 @@ export default async function ProfilePage() {
         </div>
       </header>
 
+      <div className="contents lg:grid lg:grid-cols-1 lg:gap-6">
       {salary > 0 && (
         <Card className="grid gap-3">
           <CardTitle>This month with your salary cap</CardTitle>
@@ -65,7 +66,7 @@ export default async function ProfilePage() {
             </div>
             <Progress value={cap > 0 ? (thisMonthDues / cap) * 100 : 100} over />
           </div>
-          <dl className="grid grid-cols-2 gap-3 text-sm">
+          <dl className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-3">
             <div>
               <dt className="text-xs text-muted-foreground">Savings target</dt>
               <dd className="tabular font-medium">{formatPeso(savingsTarget(settings))}</dd>
@@ -123,6 +124,9 @@ export default async function ProfilePage() {
         </ActionForm>
       </Card>
 
+      </div>
+
+      <div className="contents lg:grid lg:grid-cols-1 lg:gap-6">
       <Card className="grid gap-3">
         <div>
           <p className="font-medium">Password</p>
@@ -139,7 +143,8 @@ export default async function ProfilePage() {
         <ThemeToggle />
       </Card>
 
-      <Card className="divide-y divide-border py-1 text-sm">
+      {/* On a computer these are in the sidebar. */}
+      <Card className="divide-y divide-border py-1 text-sm lg:hidden">
         <Link href="/utang#available" className="flex min-h-11 items-center justify-between hover:underline">
           <span>Available credit and loans</span>
           <span aria-hidden className="text-muted-foreground">→</span>
@@ -159,6 +164,7 @@ export default async function ProfilePage() {
           <SubmitButton variant="outline" pendingText="Signing out…" className="w-full text-destructive">Sign out</SubmitButton>
         </NeedsInternet>
       </form>
+      </div>
     </div>
   );
 }

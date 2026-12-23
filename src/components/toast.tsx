@@ -67,7 +67,7 @@ export function Toaster() {
       ref={ref}
       popover="manual"
       role="status"
-      className="pointer-events-none fixed inset-x-0 bottom-20 top-auto z-20 m-0 w-full justify-center overflow-visible border-0 bg-transparent px-4 py-0 open:flex"
+      className="pointer-events-none fixed inset-x-0 bottom-20 top-auto z-20 m-0 w-full lg:bottom-6 lg:left-60 lg:w-auto justify-center overflow-visible border-0 bg-transparent px-4 py-0 open:flex"
     >
       {t?.party && <Confetti key={`c${t.id}`} />}
       {t && (

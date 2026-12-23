@@ -9,7 +9,7 @@ import { Badge, Card, Steps } from "@/components/ui/card";
 import { RelativeDue } from "@/components/due-badge";
 import { BrandLogo } from "@/components/brand-logo";
 import { Input } from "@/components/ui/input";
-import { FormDialog } from "@/components/modal";
+import { FormDialog, PageActions } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
 import { PayForm } from "@/components/pay-form";
@@ -44,10 +44,10 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
   const lastDue = items.at(-1)?.due_date;
 
   return (
-    <div className="grid gap-4">
+    <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
       <LoadedAt at={now()} />
-      <Link href="/utang" className="flex min-h-9 w-fit items-center text-sm font-medium text-primary">← Utang</Link>
-      <header className="flex items-center gap-3">
+      <Link href="/utang" className="flex min-h-9 w-fit items-center text-sm font-medium text-primary hover:underline lg:col-span-2 lg:-mb-4">← Utang</Link>
+      <header className="flex items-center gap-3 lg:col-span-2">
         <BrandLogo name={u.lender?.name ?? u.title} size="lg" />
         <div className="min-w-0">
           <h1 className="break-words text-2xl font-bold tracking-tight">{u.title}</h1>
@@ -57,7 +57,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
         </div>
       </header>
 
-      <Card className="grid gap-3">
+      <Card className="grid gap-3 lg:sticky lg:top-8 lg:col-start-2 lg:row-start-3">
         <div className="flex items-end justify-between">
           <div>
             <p className="text-sm text-muted-foreground">Left to pay</p>
@@ -87,7 +87,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
         </dl>
       </Card>
 
-      <section className="grid gap-2">
+      <section className="grid gap-2 lg:col-start-1 lg:row-start-3">
         <h2 className="font-semibold">Installments</h2>
         {items.map((i) => (
             <Card key={i.id} className="grid gap-2">
@@ -133,6 +133,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
         ))}
       </section>
 
+      <PageActions>
       <FormDialog label="Rename">
         <ActionForm action={renameUtang} success="Renamed" className="flex gap-2">
           <input type="hidden" name="id" value={u.id} />
@@ -150,6 +151,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
           <ConfirmButton confirm="Tap again to delete for good" className="min-h-11 justify-center border border-border text-destructive">Delete utang</ConfirmButton>
         </ActionForm>
       </FormDialog>
+      </PageActions>
     </div>
   );
 }

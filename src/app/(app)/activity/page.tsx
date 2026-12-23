@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { formatPeso } from "@/lib/money";
 import { addDays, formatDate, manilaToday, now } from "@/lib/dates";
 import { Card } from "@/components/ui/card";
-import { FormDialog } from "@/components/modal";
+import { FormDialog, PageActions } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { CashForm, TransferForm } from "@/components/cash-forms";
 import type { Wallet } from "@/lib/types";
@@ -45,14 +45,14 @@ export default async function ActivityPage() {
   for (const t of txs) groups.set(t.occurred_on, [...(groups.get(t.occurred_on) ?? []), t]);
 
   return (
-    <div className="grid gap-4">
+    <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-6">
       <LoadedAt at={now()} />
-      <header>
+      <header className="lg:col-span-2">
         <h1 className="text-2xl font-bold tracking-tight">Activity</h1>
         <p className="text-sm text-muted-foreground">Spending, income, payments and transfers.</p>
       </header>
 
-      <Card>
+      <Card className="lg:sticky lg:top-8 lg:col-start-2 lg:row-start-2">
         <h2 className="mb-2 text-sm font-semibold text-muted-foreground">This month</h2>
         <dl className="grid gap-1.5 text-sm">
           {[
@@ -70,10 +70,10 @@ export default async function ActivityPage() {
       </Card>
 
       {wallets.length === 0 ? (
-        <Card className="text-sm text-muted-foreground"><Link href="/wallets" className="text-primary underline">Add a wallet</Link> first, then log spending here.</Card>
+        <Card className="text-sm text-muted-foreground lg:col-start-1"><Link href="/wallets" className="text-primary underline">Add a wallet</Link> first, then log spending here.</Card>
       ) : (
-        <>
-          <FormDialog label="Log spending">
+        <PageActions>
+          <FormDialog label="Log spending" primary>
             <CashForm wallets={wallets} type="expense" today={today} />
           </FormDialog>
           <FormDialog label="Log income">
@@ -84,9 +84,10 @@ export default async function ActivityPage() {
               <TransferForm wallets={wallets} />
             </FormDialog>
           )}
-        </>
+        </PageActions>
       )}
 
+      <div className="contents lg:grid lg:grid-cols-1 lg:gap-5 lg:col-start-1">
       {txs.length === 0 && <Card className="text-sm text-muted-foreground">Nothing logged yet. Spending, income, payments and transfers show up here.</Card>}
       {[...groups].map(([day, items]) => (
         <section key={day} className="grid gap-1">
@@ -110,6 +111,7 @@ export default async function ActivityPage() {
         </section>
       ))}
       {txs.length === PAGE && <p className="text-center text-xs text-muted-foreground">Showing the latest {PAGE}.</p>}
+      </div>
     </div>
   );
 }

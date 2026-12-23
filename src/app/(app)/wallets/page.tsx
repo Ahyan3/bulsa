@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { Choices } from "@/components/choices";
 import { Collapsible } from "@/components/collapsible";
-import { FormDialog } from "@/components/modal";
+import { FormDialog, PageActions } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { WALLET_TYPE_LABEL } from "@/lib/types";
@@ -48,14 +48,14 @@ export default async function WalletsPage() {
   const unused = WALLET_CHOICES.filter((c) => !have.has(c.name.toLowerCase()));
 
   return (
-    <div className="grid gap-4">
+    <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_auto_auto_1fr] lg:items-start lg:gap-6">
       <LoadedAt at={now()} />
-      <header>
+      <header className="lg:col-span-2">
         <h1 className="text-2xl font-bold tracking-tight">Wallets</h1>
       </header>
 
       {wallets.length === 0 && (
-        <Card className="grid gap-3">
+        <Card className="grid gap-3 lg:col-span-2 lg:max-w-2xl">
           <div>
             <h2 className="font-semibold">Where is your money?</h2>
             <p className="text-sm text-muted-foreground">Tap the ones you use. They start at ₱0, then you set each balance.</p>
@@ -69,7 +69,8 @@ export default async function WalletsPage() {
 
       {active.length > 0 && <WalletDashboard wallets={active} hidden={archived} rows={rows} today={today} since={since} />}
 
-      <FormDialog label="Add a wallet">
+      <PageActions>
+      <FormDialog label="Add a wallet" primary>
         <ActionForm action={addWallet} resetOnSuccess success="Wallet added" className="grid gap-3">
           {unused.length > 0 && <WalletShortcuts choices={unused} />}
           <ImageAutofill kind="wallet" />
@@ -85,9 +86,10 @@ export default async function WalletsPage() {
           <SubmitButton>Add wallet</SubmitButton>
         </ActionForm>
       </FormDialog>
+      </PageActions>
 
       {archived.length > 0 && (
-        <Collapsible summary={`Hidden wallets (${archived.length})`}>
+        <Collapsible summary={`Hidden wallets (${archived.length})`} className="lg:col-start-1">
           <div className="grid gap-2">
             {archived.map((w) => (
               <div key={w.id} className="flex items-center justify-between gap-3 text-sm">

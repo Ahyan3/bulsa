@@ -180,7 +180,8 @@ export function WalletDashboard({ wallets, hidden, rows, today, since }: { walle
       <Trend title={wallets.length === 1 ? "In your wallet" : `In ${wallets.length} wallets`} wallets={wallets} rows={rows} today={today} since={since} />
       <QuickActions wallets={wallets} today={today} balances />
 
-      <Card className="grid gap-3">
+      {/* On a computer: beside everything else on the page. */}
+      <Card className="grid gap-3 lg:col-start-2 lg:row-span-3 lg:row-start-2">
         <div className="flex min-h-9 items-center justify-between gap-3">
           <h2 className="font-semibold">Where it is</h2>
           {types.length > 1 && (
