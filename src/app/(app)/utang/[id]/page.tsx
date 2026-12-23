@@ -12,7 +12,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { FormDialog, PageActions } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
-import { PayLaterPage } from "@/components/pay-later-account";
+import { LenderPage } from "@/components/lender-account";
 import { PayForm } from "@/components/pay-form";
 import { SubmitButton } from "@/components/submit-button";
 import { SwipeCard } from "@/components/swipe-card";
@@ -44,15 +44,15 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
     const [purchaseRes, later] = await Promise.all([
       supabase
         .from("paylater_purchases")
-        .select("id,title,total_centavos,months,first_due_date")
+        .select("id,title,amount_centavos,total_centavos,months,first_due_date")
         .eq("utang_id", id)
         .order("bought_on", { ascending: false })
         .order("created_at", { ascending: false })
         .limit(50),
-      getPayLater(supabase, today),
+      getPayLater(supabase, today, u.lender.id),
     ]);
     const purchases = (must(purchaseRes) ?? []) as Purchase[];
-    return <PayLaterPage id={id} lender={u.lender} items={items} purchases={purchases} wallets={wallets} walletName={walletName} later={later} today={today} />;
+    return <LenderPage id={id} lender={u.lender} items={items} purchases={purchases} wallets={wallets} walletName={walletName} later={later} today={today} />;
   }
 
   const paid = items.filter((i) => i.status === "paid");

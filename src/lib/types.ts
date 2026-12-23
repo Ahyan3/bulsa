@@ -23,14 +23,16 @@ export type Utang = {
   start_date: string;
   first_due_date: string;
   status: "active" | "paid_off";
-  /** A pay-later lender's monthly bills: each installment is one month, the sum of everything bought. */
+  /** One bill a month for this lender: each installment is one month, the sum of everything bought or borrowed. */
   monthly_bills: boolean;
 };
 
-/** Something bought with a pay-later app. Its share is already inside the monthly bills. */
+/** Something bought with a pay-later app, or a loan. Its share is already inside the monthly bills. */
 export type Purchase = {
   id: string;
   title: string;
+  /** The price, or the cash received from a loan. */
+  amount_centavos: number;
   total_centavos: number;
   months: number;
   first_due_date: string;

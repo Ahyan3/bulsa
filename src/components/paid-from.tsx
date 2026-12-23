@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { addPurchase } from "@/app/(app)/actions";
+import { addLoan, addPurchase } from "@/app/(app)/actions";
 import { ActionForm } from "@/components/action-form";
 import { Choices } from "@/components/choices";
 import { SubmitButton } from "@/components/submit-button";
@@ -70,13 +70,13 @@ export function PaidFrom({ wallets, later, today, walletId, className }: { walle
   );
 }
 
-function LaterFields({ lender, later, draft }: { lender: PayLaterLender; later: PayLater; draft: Draft }) {
+function LaterFields({ lender, later, draft, loan }: { lender: PayLaterLender; later: PayLater; draft: Draft; loan?: boolean }) {
   // Follows the purchase date until it's changed by hand.
   const [picked, setPicked] = useState<string | null>(null);
   const firstDue = picked ?? firstLaterDue(draft.on, lender.dueDay);
   const amount = parsePeso(draft.amount) ?? 0;
   const total = draft.total ? (parsePeso(draft.total) ?? 0) : amount;
-  const plan = total > 0 && firstDue ? planInstallments(total, Number(draft.count), "monthly", firstDue) : [];
+  const plan = total > 0 && firstDue ? planInstallments(total, Math.min(Math.max(Math.trunc(Number(draft.count)) || 1, 1), 120), "monthly", firstDue) : [];
   const months = plan.map((p) => {
     const month = p.due_date.slice(0, 7);
     return { month, dues: (later.months[month] ?? 0) + p.amount_centavos };
@@ -87,9 +87,16 @@ function LaterFields({ lender, later, draft }: { lender: PayLaterLender; later: 
 
   return (
     <div className="grid grid-cols-2 gap-3 rounded-xl border border-border p-3">
-      <Choices name="later_count" label="Months to pay" options={MONTHS} defaultValue="1" className="col-span-2" />
+      {loan ? (
+        <Label className="col-span-2">
+          Months to pay
+          <Input name="later_count" type="number" inputMode="numeric" min={1} max={120} required defaultValue={1} />
+        </Label>
+      ) : (
+        <Choices name="later_count" label="Months to pay" options={MONTHS} defaultValue="1" className="col-span-2" />
+      )}
       <Label>
-        Total with fees (₱)
+        {loan ? "Total to pay back (₱)" : "Total with fees (₱)"}
         <Input name="later_total" inputMode="decimal" placeholder={amount > 0 ? formatPeso(amount).slice(1) : "Same"} className="tabular" />
       </Label>
       <Label>
@@ -127,7 +134,8 @@ function LaterFields({ lender, later, draft }: { lender: PayLaterLender; later: 
         <p className="col-span-2 text-sm text-destructive">That is more than the {formatPeso(lender.available)} credit left in {lender.name}.</p>
       )}
       <p className="col-span-2 text-xs text-muted-foreground">
-        Check the date in the {lender.name} app. Leave the total blank if there is no fee. If a bill comes out different, use Edit bills. Your wallets stay as they are.
+        Check the date in the {lender.name} app. Leave the total blank if there is no {loan ? "interest or fee" : "fee"}. If a bill comes out different, use Edit bills.
+        {loan ? " A month that already has a bill keeps the earlier due date." : " Your wallets stay as they are."}
       </p>
     </div>
   );
@@ -160,6 +168,42 @@ export function PurchaseForm({ lender, later, today }: { lender: PayLaterLender;
           <input type="checkbox" name="log" defaultChecked className="h-5 w-5 shrink-0 accent-[var(--primary)]" />
           Also log it as spending
         </label>
+        <SubmitButton className="col-span-2">Add to bills</SubmitButton>
+      </div>
+    </ActionForm>
+  );
+}
+
+/** Add a loan to a lender's monthly bills, from its Utang page. */
+export function LoanForm({ lender, later, wallets, today }: { lender: PayLaterLender; later: PayLater; wallets: Wallet[]; today: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [draft] = useDraft(box, today);
+  return (
+    <ActionForm action={addLoan} resetOnSuccess>
+      <div ref={box} className="grid grid-cols-2 gap-3">
+        <input type="hidden" name="lender_id" value={lender.id} />
+        <Label>
+          You received (₱)
+          <Input name="amount" inputMode="decimal" required placeholder="5,000.00" className="tabular" />
+        </Label>
+        <Label>
+          Borrowed on
+          <Input name="occurred_on" type="date" required defaultValue={today} max={today} className="px-2" />
+        </Label>
+        <WalletPicker wallets={wallets} label="Where did the money go" placeholder="Choose…" none="Don't change a wallet" className="col-span-2" />
+        <div className="col-span-2">
+          <LaterFields lender={lender} later={later} draft={draft} loan />
+        </div>
+        <Label className="col-span-2">
+          What is it for
+          <Input name="note" maxLength={100} placeholder="Optional" />
+        </Label>
+        {later.cap > 0 && (
+          <label className="col-span-2 flex items-center gap-2 text-sm">
+            <input type="checkbox" name="over_cap_ok" className="h-5 w-5 shrink-0 accent-[var(--primary)]" />
+            Add anyway if it goes over my {formatPeso(later.cap)} monthly cap
+          </label>
+        )}
         <SubmitButton className="col-span-2">Add to bills</SubmitButton>
       </div>
     </ActionForm>

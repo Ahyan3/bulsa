@@ -17,7 +17,7 @@ export function ActivityItem({ t, all, wallets, today, later }: { t: ActivityRow
   const success = t.purchase_id ? "Deleted, and taken off your bills." : "Deleted. Balance put back.";
   // Payments are undone where they were made, and an allowance has its own Received button.
   const removable = t.type !== "payment";
-  const again = wallets.length > 0 && (t.type === "expense" || (t.type === "income" && t.category !== "allowance") || (t.type === "transfer" && wallets.length > 1));
+  const again = wallets.length > 0 && (t.type === "expense" || (t.type === "income" && t.category !== "allowance" && !t.purchase_id) || (t.type === "transfer" && wallets.length > 1));
   const open = (id: string | null) => (wallets.some((w) => w.id === id) ? id! : undefined);
 
   const start: SwipeAction[] = removable

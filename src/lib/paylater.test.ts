@@ -20,6 +20,17 @@ test("a bill's date can move inside its month", () => {
   assert.equal(monthEnd("2026-12-31"), "2026-12-31");
 });
 
+test("a lender with nothing owed yet is first due a month later", () => {
+  assert.equal(firstLaterDue("2026-12-23", null), "2027-01-23");
+  assert.equal(firstLaterDue("2027-01-31", null), "2027-02-28");
+});
+
+test("any one lender can be asked for", () => {
+  const lenders = ["GLoan", "SPayLater"].map((name) => ({ id: name, name, kind: "cash_loan", credit_limit_centavos: null }));
+  const p = payLaterOptions({ lenders, utangs: [], lines: [], dues: [], bills: [], salary: 0, cap: 0, today: "2026-12-23", lenderId: "GLoan" });
+  assert.deepEqual(p.lenders, [{ id: "GLoan", name: "GLoan", available: null, dueDay: null, bills: {} }]);
+});
+
 test("credit left, due day and month totals", () => {
   const lender = (id: string, name: string, limit: number | null) => ({ id, name, kind: "bnpl", credit_limit_centavos: limit });
   const p = payLaterOptions({
@@ -29,6 +40,7 @@ test("credit left, due day and month totals", () => {
     dues: [{ due_date: "2027-02-12", amount_centavos: 12700 }],
     bills: [{ id: "m", name: "ADV160", amount_centavos: 800000, interval_months: 1, due_day: 19, next_due_date: "2027-01-19", payments_total: 3, payments_made: 1 }],
     salary: 1600000,
+    cap: 480000,
     today: "2026-12-23",
   });
   assert.deepEqual(p.lenders, [

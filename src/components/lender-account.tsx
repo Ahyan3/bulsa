@@ -9,14 +9,14 @@ import { Collapsible } from "@/components/collapsible";
 import { RelativeDue } from "@/components/due-badge";
 import { FormDialog, PageActions } from "@/components/modal";
 import { PayForm } from "@/components/pay-form";
-import { PurchaseForm } from "@/components/paid-from";
+import { LoanForm, PurchaseForm } from "@/components/paid-from";
 import { SubmitButton } from "@/components/submit-button";
 import { SwipeCard } from "@/components/swipe-card";
-import { Badge, CARD, Card, DueBadge } from "@/components/ui/card";
+import { Badge, CARD, Card, DueBadge, Steps } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { addDays, formatDate, now } from "@/lib/dates";
 import { centavosToInput, formatPeso } from "@/lib/money";
-import { monthEnd, type PayLater } from "@/lib/paylater";
+import { isPayLater, monthEnd, type PayLater } from "@/lib/paylater";
 import type { Installment, Purchase, Wallet } from "@/lib/types";
 import { plural } from "@/lib/utils";
 
@@ -24,11 +24,11 @@ type UnpaidBill = BillRow & { id: string };
 type BillRow = { due_date: string; amount_centavos: number; status: string };
 const byDate = (a: BillRow, b: BillRow) => a.due_date.localeCompare(b.due_date);
 const deleteNote = (name: string) =>
-  `Removes every ${name} bill and purchase. Spending you logged and past payments stay in Activity, and wallet balances stay as they are.`;
+  `Removes every ${name} bill and ${isPayLater(name) ? "purchase" : "loan"}. What you logged and past payments stay in Activity, and wallet balances stay as they are.`;
 const sum = (rows: BillRow[]) => rows.reduce((s, i) => s + i.amount_centavos, 0);
 
-/** A pay-later lender in the Utang list: what each coming month asks for, like the lender's own app. */
-export function PayLaterCard({ id, name, bills, wallets, today }: { id: string; name: string; bills: UnpaidBill[]; wallets: Wallet[]; today: string }) {
+/** A lender in the Utang list: what each coming month asks for, like the lender's own app. */
+export function LenderCard({ id, name, bills, wallets, today }: { id: string; name: string; bills: UnpaidBill[]; wallets: Wallet[]; today: string }) {
   const unpaid = bills.filter((b) => b.status !== "paid").sort(byDate);
   const next = unpaid[0];
   return (
@@ -74,6 +74,7 @@ export function PayLaterCard({ id, name, bills, wallets, today }: { id: string; 
             </div>
           </div>
         </div>
+        {!isPayLater(name) && <PaidSteps paid={bills.length - unpaid.length} total={bills.length} />}
         <ul className="grid gap-1 border-t border-border pt-2 text-sm">
           {unpaid.slice(0, 3).map((b, n) => (
             <li key={n} className="flex justify-between gap-3">
@@ -86,6 +87,16 @@ export function PayLaterCard({ id, name, bills, wallets, today }: { id: string; 
       </Card>
     </Link>
     </SwipeCard>
+  );
+}
+
+/** Loans end, so how far along they are is worth showing. Pay-later bills keep coming. */
+function PaidSteps({ paid, total }: { paid: number; total: number }) {
+  return (
+    <div className="grid gap-1.5">
+      <Steps paid={paid} total={total} />
+      <p className="text-xs text-muted-foreground">{paid} of {total} paid</p>
+    </div>
   );
 }
 
@@ -114,7 +125,7 @@ function EditBillsForm({ utangId, bills }: { utangId: string; bills: UnpaidBill[
   );
 }
 
-export function PayLaterPage({ id, lender, items, purchases, wallets, walletName, later, today }: {
+export function LenderPage({ id, lender, items, purchases, wallets, walletName, later, today }: {
   id: string;
   lender: { id: string; name: string };
   items: Installment[];
@@ -127,6 +138,7 @@ export function PayLaterPage({ id, lender, items, purchases, wallets, walletName
   const unpaid = items.filter((i) => i.status !== "paid").sort(byDate);
   const paid = items.filter((i) => i.status === "paid").sort(byDate).reverse();
   const option = later.lenders.find((l) => l.id === lender.id);
+  const loans = !isPayLater(lender.name);
   return (
     <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
       <LoadedAt at={now()} />
@@ -150,12 +162,13 @@ export function PayLaterPage({ id, lender, items, purchases, wallets, walletName
         <p className="text-xs text-muted-foreground tabular">
           {plural(unpaid.length, "bill")} to pay{option?.available != null && ` · ${formatPeso(option.available)} credit left`}
         </p>
+        {loans && <PaidSteps paid={paid.length} total={items.length} />}
       </Card>
 
       <PageActions>
         {option && (
-          <FormDialog label="Add purchase" primary>
-            <PurchaseForm lender={option} later={later} today={today} />
+          <FormDialog label={loans ? "Add loan" : "Add purchase"} primary>
+            {loans ? <LoanForm lender={option} later={later} wallets={wallets} today={today} /> : <PurchaseForm lender={option} later={later} today={today} />}
           </FormDialog>
         )}
         {unpaid.length > 0 && (
@@ -168,7 +181,7 @@ export function PayLaterPage({ id, lender, items, purchases, wallets, walletName
       <div className="grid gap-4 lg:col-start-1 lg:row-start-3 lg:gap-6">
         <section className="grid gap-2 lg:gap-3 xl:grid-cols-2 xl:items-start">
           <h2 className="font-semibold xl:col-span-2">Bills</h2>
-          {unpaid.length === 0 && <Card className="text-sm text-muted-foreground xl:col-span-2">Nothing to pay. A new purchase starts the next bill.</Card>}
+          {unpaid.length === 0 && <Card className="text-sm text-muted-foreground xl:col-span-2">Nothing to pay. A new {loans ? "loan" : "purchase"} starts the next bill.</Card>}
           {unpaid.map((b, n) => (
             <Card key={b.id} className="grid gap-2">
               <div className="flex items-center justify-between gap-3">
@@ -200,7 +213,7 @@ export function PayLaterPage({ id, lender, items, purchases, wallets, walletName
 
         {purchases.length > 0 && (
           <section className="grid gap-2">
-            <h2 className="font-semibold">Purchases</h2>
+            <h2 className="font-semibold">{loans ? "Loans" : "Purchases"}</h2>
             <Card className="divide-y divide-border py-0">
               {purchases.map((p) => (
                 <div key={p.id} className="flex items-center justify-between gap-3 py-3">
@@ -209,6 +222,11 @@ export function PayLaterPage({ id, lender, items, purchases, wallets, walletName
                     <p className="text-xs text-muted-foreground tabular">
                       {formatPeso(p.total_centavos)} over {plural(p.months, "month")}, from {formatDate(p.first_due_date)}
                     </p>
+                    {loans && (
+                      <p className="text-xs text-muted-foreground tabular">
+                        Got {formatPeso(p.amount_centavos)}, {formatPeso(p.total_centavos - p.amount_centavos)} fees and interest
+                      </p>
+                    )}
                   </div>
                   <ActionForm action={removePurchase} success={`${p.title} taken off your bills`}>
                     <input type="hidden" name="id" value={p.id} />

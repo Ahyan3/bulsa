@@ -194,6 +194,23 @@ do $$ begin
   assert (select balance_centavos from wallets where name='GCash') = 383334, 'gcash back after bill undo';
 end $$;
 
+-- Loans on monthly bills. The cash lands in the wallet; the earlier due day wins in a shared month.
+insert into lenders (name, kind) values ('GLoan','cash_loan');
+select add_loan((select id from lenders where name='GLoan'), 'Loan', 700000, 1014300, 9, '2026-12-10', '2027-01-10', null) as loan_id \gset
+select add_loan((select id from lenders where name='GLoan'), 'Top up', 100000, 110000, 2, '2026-12-23', '2027-02-05', (select id from wallets where name='GCash')) = :'loan_id' as same_utang;
+do $$ begin
+  assert (select array_agg((to_char(i.due_date,'MM-DD'), i.amount_centavos)::text order by i.due_date) from installments i join utangs u on u.id=i.utang_id where u.title='GLoan' and i.due_date < '2027-05-01')
+    = array['(01-10,112700)','(02-05,167700)','(03-05,167700)','(04-10,112700)'], 'loans share bills';
+  assert (select balance_centavos from wallets where name='GCash') = 383334 + 100000, 'cash received';
+  assert (select count(*) from transactions where type='income' and category='Loan' and note='GLoan' and purchase_id is not null) = 1, 'loan income logged';
+end $$;
+select remove_paylater_purchase((select id from paylater_purchases where title = 'Top up'));
+do $$ begin
+  assert (select total_payable_centavos from utangs where title='GLoan') = 1014300, 'loan taken out';
+  assert (select balance_centavos from wallets where name='GCash') = 383334, 'cash taken back';
+  assert (select count(*) from transactions where category='Loan') = 0, 'loan income gone';
+end $$;
+
 -- RLS: user 2 sees nothing and cannot touch user 1 rows
 select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
 do $$ begin
@@ -235,6 +252,21 @@ begin
     = array['(2027-01-10,10000,paid)','(2027-01-15,22753,upcoming)','(2027-02-15,42753,upcoming)','(2027-03-15,22754,upcoming)'], 'merged bills';
   assert (select count(*) from transactions t join paylater_purchases p on p.id = t.purchase_id where t.type = 'expense' and p.utang_id = v and p.total_centavos = 30000 and p.months = 2) = 1, 'purchase kept';
   assert (select count(*) from transactions t join installments i on i.id = t.installment_id where t.type = 'payment' and i.utang_id = v) = 1, 'payment kept';
-  assert (select count(*) from utangs where user_id = '33333333-3333-3333-3333-333333333333' and not monthly_bills) = 1, 'other lenders left alone';
+  assert (select count(*) from utangs where user_id = '33333333-3333-3333-3333-333333333333' and title = 'TikTokLoan' and monthly_bills) = 1, 'loan lender carried over later';
+end $$;
+
+-- Carried over from loans_before.sql
+do $$
+declare v uuid;
+begin
+  select id into strict v from utangs where lender_id = '44444444-0000-0000-0000-000000000001';
+  assert (select (title, monthly_bills, status, total_payable_centavos, installment_count) from utangs where id = v) = ('BillEase'::text, true, 'active'::text, 582990::bigint, 4), 'loans merged';
+  assert (select array_agg((to_char(due_date, 'YYYY-MM-DD'), amount_centavos, status)::text order by due_date) from installments where utang_id = v)
+    = array['(2026-12-15,190330,paid)','(2027-01-08,194330,upcoming)','(2027-02-08,194330,upcoming)','(2027-03-08,4000,upcoming)'], 'loan bills';
+  assert (select array_agg((title, amount_centavos, total_centavos, months)::text order by title) from paylater_purchases where utang_id = v)
+    = array['(Loan,500000,570990,3)','(Phone,10000,12000,3)'], 'loans kept in the list';
+  assert (select count(*) from transactions t join installments i on i.id = t.installment_id where t.type = 'payment' and i.utang_id = v) = 1, 'loan payment kept';
+  assert (select balance_centavos from wallets where name = 'LoanCash') = 300000 - 190330, 'loan wallet untouched';
+  assert (select (monthly_bills, title, frequency) from utangs where lender_id = '44444444-0000-0000-0000-000000000002') = (false, 'Quick cash'::text, '15d'::text), '15-day plan left alone';
 end $$;
 \echo ALL CHECKS PASSED
