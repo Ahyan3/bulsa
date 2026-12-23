@@ -13,6 +13,7 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 
 - Dashboard: safe to spend until next allowance, total balance, utang left, next dues grouped by month, quick "log spending".
 - Utang: loans and BNPL with generated installments (monthly, 15 or 30 days); mark paid from a wallet, undo, rename, delete.
+- Find the best loan (+ on Utang): ranks your lenders by fee for an amount, time to pay and purpose. It uses, in order, the total you copied from the app (kept on the device), your own past loan there, then published rates in `src/lib/loan-terms.ts` (checked by hand, with sources and a date). Fees it can't know are marked, not guessed.
 - Credit lines (GCredit, Maya Credit): limit, balance, minimum due; pay from a wallet; update from a new statement.
 - Wallets: GoTyme, MariBank, GCash, RCBC, Cash or your own; set balances, rename, hide, delete.
 - Activity: spending, income and transfers between wallets, with this month's totals; delete reverses the balance change.
