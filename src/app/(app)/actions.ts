@@ -533,7 +533,7 @@ function billFields(fd: FormData) {
   const amount = money(fd, "amount", "Amount");
   if (amount <= 0) throw new FormError("Amount must be more than ₱0");
   const interval = Number(str(fd, "interval_months"));
-  if (!Number.isInteger(interval) || interval < 1 || interval > 12) throw new FormError("Pick how often you pay it");
+  if (!Number.isInteger(interval) || interval < 1 || interval > 12) throw new FormError("Pay every: 1 to 12 months");
   const totalText = str(fd, "payments_total");
   const total = totalText === "" ? null : Number(totalText);
   if (total != null && (!Number.isInteger(total) || total < 1 || total > 600)) throw new FormError("Number of payments: 1 to 600, or blank if it has no end");

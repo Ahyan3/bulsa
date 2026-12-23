@@ -1,10 +1,10 @@
 import { ActionForm } from "@/components/action-form";
 import { BillPayForm } from "@/components/bill-pay-form";
 import { BrandLogo } from "@/components/brand-logo";
-import { Choices } from "@/components/choices";
 import { Collapsible } from "@/components/collapsible";
 import { ConfirmButton } from "@/components/confirm-button";
 import { FormDialog, PageActions } from "@/components/modal";
+import { RepeatPicker } from "@/components/repeat-picker";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, DueBadge, Steps } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
@@ -22,8 +22,6 @@ export const metadata = { title: "Bills" };
 type Payment = { id: string; bill_id: string; amount_centavos: number; occurred_on: string; wallet: { name: string } | null };
 
 function BillFields({ b }: { b?: Bill }) {
-  const repeats = [1, 3, 12];
-  if (b && !repeats.includes(b.interval_months)) repeats.push(b.interval_months);
   return (
     <>
       <Label className="col-span-2">
@@ -34,13 +32,7 @@ function BillFields({ b }: { b?: Bill }) {
         Amount (₱)
         <Input name="amount" inputMode="decimal" required defaultValue={b ? centavosToInput(b.amount_centavos) : ""} placeholder="1,500.00" className="tabular" />
       </Label>
-      <Choices
-        name="interval_months"
-        label="Pay every"
-        defaultValue={String(b?.interval_months ?? 1)}
-        options={repeats.map((m) => ({ value: String(m), label: m === 1 ? "Month" : m === 12 ? "Year" : `${m} months` }))}
-        className="col-span-2"
-      />
+      <RepeatPicker months={b?.interval_months} className="col-span-2" />
       <Label className="col-span-2">
         Next due date
         <Input name="next_due_date" type="date" required defaultValue={b?.next_due_date} />
@@ -65,7 +57,7 @@ function BillDialog({ b, payments }: { b: Bill; payments: Payment[] }) {
       <ActionForm action={updateBill} success="Bill saved" className="grid grid-cols-2 gap-3">
         <input type="hidden" name="id" value={b.id} />
         <input type="hidden" name="old_due_date" value={b.next_due_date} />
-        <BillFields key={`${b.next_due_date}-${b.payments_made}`} b={b} />
+        <BillFields key={`${b.next_due_date}-${b.payments_made}-${b.interval_months}`} b={b} />
         <SubmitButton className="col-span-2">Save</SubmitButton>
       </ActionForm>
       {payments.length > 0 && (

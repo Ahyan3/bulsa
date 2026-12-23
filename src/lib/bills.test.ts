@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { billDues, billEnds, billPaymentsLeft, billsInMonth, nextBillDate } from "./bills.ts";
+import { billDues, billEnds, billPaymentsLeft, billRepeat, billsInMonth, nextBillDate } from "./bills.ts";
 import type { Bill } from "./types.ts";
 
 const adv: Bill = {
@@ -37,4 +37,13 @@ test("bills due in a month", () => {
   assert.equal(billsInMonth([adv, claude], "2026-12"), 100000);
   assert.equal(billsInMonth([adv, claude], "2027-01"), 900000);
   assert.equal(billsInMonth([{ ...claude, interval_months: 12 }], "2027-01"), 0);
+});
+
+test("a custom interval carries through due dates, totals and the end", () => {
+  const b: Bill = { ...adv, interval_months: 5, due_day: 31, next_due_date: "2027-01-31", payments_total: 3, payments_made: 0 };
+  assert.deepEqual(billDues(b, "2030-01-01").map((d) => d.date), ["2027-01-31", "2027-06-30", "2027-11-30"]);
+  assert.equal(billEnds(b), "2027-11-30");
+  assert.equal(billsInMonth([b], "2027-06"), 800000);
+  assert.equal(billsInMonth([b], "2027-05"), 0);
+  assert.equal(billRepeat(5), "Every 5 mo");
 });
