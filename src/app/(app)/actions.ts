@@ -5,19 +5,21 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { dbErrorText, FormError, must, passwordErrorText } from "@/lib/errors";
 import { formatPeso, parsePeso } from "@/lib/money";
-import { DEFAULT_LENDERS, DEFAULT_WALLETS, type Frequency } from "@/lib/types";
+import { DEFAULT_LENDERS, type Frequency, type ToastMessage } from "@/lib/types";
+import { WALLET_CHOICES } from "@/lib/brands";
 import { getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
 import { monthLabel, monthsOverCap, suggestedAllowance, utangCap } from "@/lib/budget";
 import { planInstallments } from "@/lib/schedule";
 import { manilaToday } from "@/lib/dates";
+import { plural } from "@/lib/utils";
 
-export type ActionState = { error?: string; ok?: number } | undefined;
+export type ActionState = { error?: string; ok?: number; toast?: ToastMessage } | undefined;
 
 // Runs an action and turns thrown errors into a message the form can show.
-async function run(fn: () => Promise<void>): Promise<ActionState> {
+async function run(fn: () => Promise<ToastMessage | void>): Promise<ActionState> {
   try {
-    await fn();
-    return { ok: Date.now() };
+    const toast = await fn();
+    return { ok: Date.now(), ...(toast ? { toast } : {}) };
   } catch (e) {
     unstable_rethrow(e);
     if (e instanceof FormError) return { error: e.message };
@@ -53,11 +55,15 @@ function refresh() {
 
 /* Wallets ------------------------------------------------------------ */
 
-export async function addDefaultWallets(): Promise<ActionState> {
+export async function addUsualWallets(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
+    const ticked = new Set(fd.getAll("wallet"));
+    const rows = WALLET_CHOICES.filter((w) => ticked.has(w.name)).map(({ name, type }) => ({ name, type }));
+    if (!rows.length) throw new FormError("Tick at least one wallet");
     const supabase = await createClient();
-    check((await supabase.from("wallets").insert(DEFAULT_WALLETS)).error);
+    check((await supabase.from("wallets").insert(rows)).error);
     refresh();
+    return { text: `${plural(rows.length, "wallet")} added`, detail: "Now set how much is in each one." };
   });
 }
 
@@ -173,6 +179,28 @@ export async function deleteUtang(_prev: ActionState, fd: FormData): Promise<Act
   });
 }
 
+/** How far along the utang is after a payment. The payment is already saved, so a failed read only means a plainer message. */
+async function paidToast(supabase: Awaited<ReturnType<typeof createClient>>, installmentId: string): Promise<ToastMessage | undefined> {
+  const { data } = await supabase
+    .from("installments")
+    .select("amount_centavos,utang:utangs(title,installments(amount_centavos,status))")
+    .eq("id", installmentId)
+    .maybeSingle();
+  const row = data as unknown as {
+    amount_centavos: number;
+    utang: { title: string; installments: { amount_centavos: number; status: string }[] } | null;
+  } | null;
+  if (!row?.utang) return undefined;
+  const { title, installments } = row.utang;
+  const unpaid = installments.filter((i) => i.status !== "paid");
+  if (!unpaid.length) return { text: `${title} is fully paid!`, detail: "One less utang to think about.", party: true };
+  const left = unpaid.reduce((s, i) => s + i.amount_centavos, 0);
+  return {
+    text: `Paid ${formatPeso(row.amount_centavos)} for ${title}`,
+    detail: `${installments.length - unpaid.length} of ${installments.length} paid · ${formatPeso(left)} to go`,
+  };
+}
+
 export async function payInstallment(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     const id = str(fd, "installment_id");
@@ -181,6 +209,7 @@ export async function payInstallment(_prev: ActionState, fd: FormData): Promise<
     const supabase = await createClient();
     check((await supabase.rpc("pay_installment", { p_installment_id: id, p_wallet_id: walletId })).error);
     refresh();
+    return paidToast(supabase, id);
   });
 }
 
@@ -403,6 +432,11 @@ export async function payCreditLine(_prev: ActionState, fd: FormData): Promise<A
         .error,
     );
     refresh();
+    // The payment is saved. A failed read only means a plainer message.
+    const { data } = await supabase.from("credit_lines").select("name,balance_centavos").eq("id", str(fd, "id")).maybeSingle();
+    if (!data) return;
+    if (data.balance_centavos === 0) return { text: `${data.name} is fully paid!`, detail: "Nothing owed on it now.", party: true };
+    return { text: `Paid ${formatPeso(amount)} to ${data.name}`, detail: `${formatPeso(data.balance_centavos)} to go` };
   });
 }
 

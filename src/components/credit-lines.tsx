@@ -1,11 +1,13 @@
 import { ActionForm } from "@/components/action-form";
 import { ImageAutofill } from "@/components/image-autofill";
+import { BrandLogo } from "@/components/brand-logo";
+import { LogoPicker } from "@/components/logo-picker";
 import { ConfirmButton } from "@/components/confirm-button";
 import { SubmitButton } from "@/components/submit-button";
 import { Collapsible } from "@/components/collapsible";
 import { Badge, Card, DueBadge, Progress } from "@/components/ui/card";
-import { Input, Label, Select } from "@/components/ui/input";
-import { WalletOptions } from "@/components/cash-forms";
+import { Input, Label } from "@/components/ui/input";
+import { WalletPicker } from "@/components/cash-forms";
 import { centavosToInput, formatPeso } from "@/lib/money";
 import type { CreditLine, Lender, Wallet } from "@/lib/types";
 import { addCreditLine, deleteCreditLine, payCreditLine, updateCreditLine } from "@/app/(app)/actions";
@@ -64,8 +66,9 @@ export function CreditLines({
         const used = c.limit_centavos > 0 ? (c.balance_centavos / c.limit_centavos) * 100 : 0;
         return (
           <Card key={c.id} className="grid gap-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
+            <div className="flex items-start gap-3">
+              <BrandLogo name={lenderName.get(c.lender_id) ?? c.name} />
+              <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{c.name}</p>
                 <p className="text-xs text-muted-foreground">
                   {lenderName.get(c.lender_id)}
@@ -88,7 +91,7 @@ export function CreditLines({
               )}
             </div>
             {wallets.length > 0 && c.balance_centavos > 0 && (
-              <ActionForm action={payCreditLine} success={`${c.name} payment saved`} className="flex gap-2">
+              <ActionForm action={payCreditLine} success={`${c.name} payment saved`} className="relative flex flex-wrap gap-2">
                 <input type="hidden" name="id" value={c.id} />
                 <Input
                   name="amount"
@@ -98,9 +101,7 @@ export function CreditLines({
                   className="w-28 shrink-0 tabular"
                   key={`${c.min_due_centavos}-${c.balance_centavos}`}
                 />
-                <Select name="wallet_id" aria-label="Pay from" defaultValue={wallets[0].id}>
-                  <WalletOptions wallets={wallets} />
-                </Select>
+                <WalletPicker wallets={wallets} label="Pay from" hideLabel need={c.min_due_centavos} className="contents" />
                 <SubmitButton pendingText="…">Pay</SubmitButton>
               </ActionForm>
             )}
@@ -126,15 +127,8 @@ export function CreditLines({
         ) : (
           <ActionForm action={addCreditLine} resetOnSuccess success="Credit line added" className="grid grid-cols-2 gap-3">
             <ImageAutofill kind="credit_line" />
-            <Label>
-              Lender
-              <Select name="lender_id" required defaultValue={pickable[0]?.id}>
-                {pickable.map((l) => (
-                  <option key={l.id} value={l.id}>{l.name}</option>
-                ))}
-              </Select>
-            </Label>
-            <Label>
+            <LogoPicker name="lender_id" label="Lender" options={pickable.map((l) => ({ value: l.id, label: l.name }))} className="col-span-2" />
+            <Label className="col-span-2">
               Name
               <Input name="name" maxLength={60} placeholder="Same as lender" />
             </Label>

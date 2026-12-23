@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { ConfirmButton } from "@/components/confirm-button";
+import { BrandLogo } from "@/components/brand-logo";
+import { LogoPicker } from "@/components/logo-picker";
 import { must } from "@/lib/errors";
 import { ImageAutofill } from "@/components/image-autofill";
 import { createClient } from "@/lib/supabase/server";
 import { centavosToInput, formatPeso } from "@/lib/money";
 import { addDays, formatDate, manilaToday } from "@/lib/dates";
-import { Badge, Card, Progress } from "@/components/ui/card";
+import { Badge, Card, Progress, Steps } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
 import { Collapsible } from "@/components/collapsible";
 import { ActionForm } from "@/components/action-form";
@@ -82,15 +84,13 @@ export default async function UtangPage() {
         ) : (
           <ActionForm action={createUtang} className="grid grid-cols-2 gap-3">
             <ImageAutofill kind="utang" />
-            <Label className="col-span-2">
-              Lender
-              <Select name="lender_id" required defaultValue="">
-                <option value="" disabled>Choose…</option>
-                {lenders.map((l) => (
-                  <option key={l.id} value={l.id}>{l.name}</option>
-                ))}
-              </Select>
-            </Label>
+            <LogoPicker
+              name="lender_id"
+              label="Lender"
+              placeholder="Choose…"
+              options={lenders.map((l) => ({ value: l.id, label: l.name }))}
+              className="col-span-2"
+            />
             <Label className="col-span-2">
               What is it for
               <Input name="title" required maxLength={100} placeholder="Earbuds order, GLoan Dec" />
@@ -152,23 +152,26 @@ export default async function UtangPage() {
           return (
             <Link key={r.id} href={`/utang/${r.id}`}>
               <Card className="grid gap-2 hover:bg-muted/40">
-                <div className="grid gap-1">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <p className="truncate font-medium">{r.title}</p>
-                    <p className="font-semibold tabular">{formatPeso(left(r))}</p>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="truncate text-xs text-muted-foreground">
-                      {r.lender?.name} · {FREQUENCY_LABEL[r.frequency]}
-                    </p>
-                    {nextDue && (
-                      <Badge tone={nextDue < today ? "danger" : nextDue <= addDays(today, 3) ? "warn" : "default"}>
-                        {nextDue < today ? "Late" : "Next"} · {formatDate(nextDue)}
-                      </Badge>
-                    )}
+                <div className="flex items-center gap-3">
+                  <BrandLogo name={r.lender?.name ?? r.title} />
+                  <div className="grid min-w-0 flex-1 gap-1">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="truncate font-medium">{r.title}</p>
+                      <p className="font-semibold tabular">{formatPeso(left(r))}</p>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="truncate text-xs text-muted-foreground">
+                        {r.lender?.name} · {FREQUENCY_LABEL[r.frequency]}
+                      </p>
+                      {nextDue && (
+                        <Badge tone={nextDue < today ? "danger" : nextDue <= addDays(today, 3) ? "warn" : "default"}>
+                          {nextDue < today ? "Late" : "Next"} · {formatDate(nextDue)}
+                        </Badge>
+                      )}
+                    </div>
                   </div>
                 </div>
-                <Progress value={(paid / r.installment_count) * 100} />
+                <Steps paid={paid} total={r.installment_count} />
                 <p className="text-xs text-muted-foreground">
                   {paid} of {r.installment_count} paid · total {formatPeso(r.total_payable_centavos)}
                 </p>
@@ -192,8 +195,11 @@ export default async function UtangPage() {
                 (r) =>
                   r.limit != null && (
                     <div key={r.id} className="grid gap-1.5">
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-                        <span className="font-medium">{r.name}</span>
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+                        <span className="flex min-w-0 items-center gap-2 font-medium">
+                          <BrandLogo name={r.name} size="sm" />
+                          <span className="truncate">{r.name}</span>
+                        </span>
                         <span className="tabular">
                           <b>{formatPeso(r.available ?? 0)}</b> <span className="text-muted-foreground">of {formatPeso(r.limit)}</span>
                         </span>
@@ -213,7 +219,10 @@ export default async function UtangPage() {
                 <ActionForm key={l.id} action={setLenderLimit} success={`${l.name} limit saved`}>
                   <input type="hidden" name="id" value={l.id} />
                   <Label>
-                    {l.name}
+                    <span className="flex items-center gap-2">
+                      <BrandLogo name={l.name} size="sm" />
+                      {l.name}
+                    </span>
                     <span className="flex gap-2">
                       <Input
                         name="limit"
@@ -239,7 +248,10 @@ export default async function UtangPage() {
             {done.map((r) => (
               <li key={r.id}>
                 <Link href={`/utang/${r.id}`} className="flex min-h-9 items-center justify-between gap-3 hover:underline">
-                  <span className="truncate">{r.title}</span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <BrandLogo name={r.lender?.name ?? r.title} size="sm" />
+                    <span className="truncate">{r.title}</span>
+                  </span>
                   <span className="tabular text-muted-foreground">{formatPeso(r.total_payable_centavos)}</span>
                 </Link>
               </li>
@@ -253,7 +265,10 @@ export default async function UtangPage() {
           <ul className="mb-4 grid gap-1 text-sm">
             {lenders.map((l) => (
               <li key={l.id} className="flex items-center justify-between gap-3">
-                <span className="truncate">{l.name}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <BrandLogo name={l.name} size="sm" />
+                  <span className="truncate">{l.name}</span>
+                </span>
                 <ActionForm action={deleteLender} success={`${l.name} removed`}>
                   <input type="hidden" name="id" value={l.id} />
                   <ConfirmButton confirm="Tap again" aria-label={`Remove ${l.name}`}>Remove</ConfirmButton>

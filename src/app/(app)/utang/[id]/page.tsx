@@ -4,7 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { dbErrorText, FormError, must } from "@/lib/errors";
 import { formatPeso } from "@/lib/money";
 import { addDays, formatDate, manilaToday, relativeDue } from "@/lib/dates";
-import { Badge, Card, Progress } from "@/components/ui/card";
+import { Badge, Card, Steps } from "@/components/ui/card";
+import { BrandLogo } from "@/components/brand-logo";
 import { Input } from "@/components/ui/input";
 import { Collapsible } from "@/components/collapsible";
 import { ActionForm } from "@/components/action-form";
@@ -43,11 +44,14 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
   return (
     <div className="grid gap-4">
       <Link href="/utang" className="flex min-h-9 w-fit items-center text-sm font-medium text-primary">← Utang</Link>
-      <header>
-        <h1 className="break-words text-2xl font-bold tracking-tight">{u.title}</h1>
-        <p className="text-sm text-muted-foreground">
-          {u.lender?.name} · {FREQUENCY_LABEL[u.frequency]} · borrowed {formatDate(u.start_date, true)}
-        </p>
+      <header className="flex items-center gap-3">
+        <BrandLogo name={u.lender?.name ?? u.title} size="lg" />
+        <div className="min-w-0">
+          <h1 className="break-words text-2xl font-bold tracking-tight">{u.title}</h1>
+          <p className="text-sm text-muted-foreground">
+            {u.lender?.name} · {FREQUENCY_LABEL[u.frequency]} · borrowed {formatDate(u.start_date, true)}
+          </p>
+        </div>
       </header>
 
       <Card className="grid gap-3">
@@ -60,7 +64,10 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
             <p className="text-right text-xs text-muted-foreground">Ends {formatDate(lastDue, true)}</p>
           )}
         </div>
-        <Progress value={items.length ? (paid.length / items.length) * 100 : 0} />
+        <div className="grid gap-1.5">
+          <Steps paid={paid.length} total={items.length} />
+          <p className="text-xs text-muted-foreground">{paid.length} of {items.length} paid</p>
+        </div>
         <dl className="grid grid-cols-3 gap-2 text-xs">
           <div>
             <dt className="text-muted-foreground">Borrowed</dt>

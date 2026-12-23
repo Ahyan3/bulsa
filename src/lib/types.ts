@@ -45,14 +45,6 @@ export type Allowance = {
   next_date: string;
 };
 
-export const DEFAULT_WALLETS: { name: string; type: WalletType }[] = [
-  { name: "GoTyme", type: "bank" },
-  { name: "MariBank", type: "bank" },
-  { name: "GCash", type: "ewallet" },
-  { name: "RCBC", type: "bank" },
-  { name: "Cash", type: "cash" },
-];
-
 export const DEFAULT_LENDERS: { name: string; kind: LenderKind }[] = [
   { name: "TikTok Shop PayLater", kind: "bnpl" },
   { name: "GCash GLoan", kind: "cash_loan" },
@@ -105,13 +97,16 @@ export type Transaction = {
 };
 
 export const EXPENSE_CATEGORIES = [
-  "Food",
-  "Transport",
-  "Load & internet",
-  "School",
-  "Shopping",
-  "Bills",
-  "Health",
-  "Fun",
-  "Other",
+  { name: "Food", emoji: "🍚" },
+  { name: "Transport", emoji: "🚌" },
+  { name: "Load & internet", emoji: "📶" },
+  { name: "School", emoji: "🎒" },
+  { name: "Shopping", emoji: "🛍️" },
+  { name: "Bills", emoji: "🧾" },
+  { name: "Health", emoji: "💊" },
+  { name: "Fun", emoji: "🎮" },
+  { name: "Other", emoji: "✨" },
 ];
+
+/** What the pop-up says after something is saved. `party` adds confetti. */
+export type ToastMessage = { text: string; detail?: string; party?: boolean };

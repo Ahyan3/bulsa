@@ -1,17 +1,32 @@
 import { ActionForm } from "@/components/action-form";
 import { ImageAutofill } from "@/components/image-autofill";
+import { LogoPicker } from "@/components/logo-picker";
 import { SubmitButton } from "@/components/submit-button";
-import { Input, Label, Select } from "@/components/ui/input";
+import { Input, Label } from "@/components/ui/input";
 import { formatPeso } from "@/lib/money";
 import { EXPENSE_CATEGORIES, type Wallet } from "@/lib/types";
 import { recordCash, transfer } from "@/app/(app)/actions";
 
-export function WalletOptions({ wallets }: { wallets: Wallet[] }) {
-  return wallets.map((w) => (
-    <option key={w.id} value={w.id}>
-      {w.name} ({formatPeso(w.balance_centavos)})
-    </option>
-  ));
+/** Wallets with their logo and balance. `need`: marks the ones that can't cover this amount. */
+export function WalletPicker({
+  wallets,
+  name = "wallet_id",
+  need = 0,
+  ...props
+}: { wallets: Wallet[]; name?: string; need?: number } & Omit<React.ComponentProps<typeof LogoPicker>, "name" | "options">) {
+  return (
+    <LogoPicker
+      {...props}
+      name={name}
+      options={wallets.map((w) => ({
+        value: w.id,
+        label: w.name,
+        detail: formatPeso(w.balance_centavos),
+        cash: w.type === "cash",
+        short: w.balance_centavos < need,
+      }))}
+    />
+  );
 }
 
 /** Log money spent or received. Changes the wallet balance. */
@@ -20,36 +35,46 @@ export function CashForm({ wallets, type = "expense", today }: { wallets: Wallet
     <ActionForm action={recordCash} resetOnSuccess success={type === "expense" ? "Spending logged" : "Income logged"} className="grid grid-cols-2 gap-3">
       <input type="hidden" name="type" value={type} />
       {type === "expense" && <ImageAutofill kind="expense" />}
-      <Label>
-        Amount (₱)
-        <Input name="amount" inputMode="decimal" required placeholder="150.00" className="tabular" />
-      </Label>
-      <Label>
-        {type === "expense" ? "Paid from" : "Into"}
-        <Select name="wallet_id" defaultValue={wallets[0]?.id}>
-          <WalletOptions wallets={wallets} />
-        </Select>
-      </Label>
-      <Label>
-        Category
-        {type === "expense" ? (
-          <Select name="category" defaultValue="Food">
-            {EXPENSE_CATEGORIES.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </Select>
-        ) : (
-          <Input name="category" placeholder="Gift, sideline" />
-        )}
-      </Label>
-      <Label>
-        Date
-        <Input name="occurred_on" type="date" defaultValue={today} max={today} />
-      </Label>
       <Label className="col-span-2">
-        Note
-        <Input name="note" placeholder="Optional" />
+        Amount (₱)
+        <Input name="amount" inputMode="decimal" required placeholder="150.00" className="h-14 text-2xl font-semibold tabular md:text-2xl" />
       </Label>
+      {type === "expense" ? (
+        <fieldset className="col-span-2">
+          <legend className="mb-1.5 text-sm font-medium">Category</legend>
+          <div className="grid grid-cols-3 gap-2">
+            {EXPENSE_CATEGORIES.map((c, n) => (
+              <label
+                key={c.name}
+                className="press flex min-h-14 cursor-pointer flex-col items-center justify-center rounded-xl border border-border bg-background px-1 py-1.5 text-center text-xs font-medium has-checked:border-primary has-checked:bg-primary/10 has-focus-visible:ring-2 has-focus-visible:ring-ring"
+              >
+                <input type="radio" name="category" value={c.name} defaultChecked={n === 0} className="sr-only" />
+                <span aria-hidden className="text-lg leading-tight">{c.emoji}</span>
+                {c.name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : (
+        <Label className="col-span-2">
+          Category
+          <Input name="category" placeholder="Gift, sideline" />
+        </Label>
+      )}
+      <WalletPicker wallets={wallets} label={type === "expense" ? "Paid from" : "Into"} className="col-span-2" />
+      <details className="col-span-2">
+        <summary className="flex min-h-9 cursor-pointer items-center text-sm font-medium text-primary">Date and note</summary>
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          <Label>
+            Date
+            <Input name="occurred_on" type="date" defaultValue={today} max={today} />
+          </Label>
+          <Label>
+            Note
+            <Input name="note" placeholder="Optional" />
+          </Label>
+        </div>
+      </details>
       <SubmitButton className="col-span-2">{type === "expense" ? "Log spending" : "Log income"}</SubmitButton>
     </ActionForm>
   );
@@ -58,18 +83,8 @@ export function CashForm({ wallets, type = "expense", today }: { wallets: Wallet
 export function TransferForm({ wallets }: { wallets: Wallet[] }) {
   return (
     <ActionForm action={transfer} resetOnSuccess success="Transfer saved" className="grid grid-cols-2 gap-3">
-      <Label>
-        From
-        <Select name="from_wallet_id" defaultValue={wallets[0]?.id}>
-          <WalletOptions wallets={wallets} />
-        </Select>
-      </Label>
-      <Label>
-        To
-        <Select name="to_wallet_id" defaultValue={wallets[1]?.id ?? wallets[0]?.id}>
-          <WalletOptions wallets={wallets} />
-        </Select>
-      </Label>
+      <WalletPicker wallets={wallets} name="from_wallet_id" label="From" className="col-span-2" />
+      <WalletPicker wallets={wallets} name="to_wallet_id" label="To" defaultValue={wallets[1]?.id} className="col-span-2" />
       <Label>
         Amount (₱)
         <Input name="amount" inputMode="decimal" required placeholder="500.00" className="tabular" />

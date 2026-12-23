@@ -27,7 +27,15 @@ function setField(form: HTMLFormElement, name: string, value: string) {
     el.value = opt.value;
   } else if (el instanceof HTMLInputElement) {
     el.value = value;
+  } else if (el instanceof RadioNodeList) {
+    const radio = [...el].find((r): r is HTMLInputElement => r instanceof HTMLInputElement && r.value.toLowerCase() === value.toLowerCase());
+    if (!radio) return false;
+    radio.checked = true;
+    return true;
   } else return false;
+  // A filled field may sit in a closed "Date and note" section; show it so it gets checked.
+  const section = el.closest("details");
+  if (section) section.open = true;
   el.dispatchEvent(new Event("input", { bubbles: true }));
   el.dispatchEvent(new Event("change", { bubbles: true }));
   return true;

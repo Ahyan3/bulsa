@@ -63,8 +63,33 @@ body {
   font-family: var(--font-sans), system-ui, sans-serif;
 }
 
-.toast-in { animation: toast-in 0.18s ease-out; }
-@keyframes toast-in { from { opacity: 0; transform: translateY(0.5rem); } }
+.toast-in { animation: toast-in 0.28s cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(1rem) scale(0.95); } }
+
+/* Buttons and tiles give a little when tapped. */
+.press { transition: scale 0.12s ease-out, background-color 0.15s, border-color 0.15s, color 0.15s; }
+.press:active { scale: 0.96; }
+
+.pop-in { animation: pop-in 0.14s ease-out; }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-0.25rem); } }
+
+/* Bars fill from the left. */
+.grow { transform-origin: left; animation: grow 0.5s ease-out backwards; }
+@keyframes grow { from { transform: scaleX(0); } }
+
+/* The tick draws itself. */
+.draw { stroke-dasharray: 1; animation: draw 0.35s 0.12s ease-out backwards; }
+@keyframes draw { from { stroke-dashoffset: 1; } }
+
+.confetti i {
+  position: absolute; bottom: 0; left: 50%; width: 0.5rem; height: 0.75rem; border-radius: 2px; opacity: 0;
+  animation: confetti 1.6s cubic-bezier(0.15, 0.7, 0.4, 1);
+}
+@keyframes confetti {
+  0% { opacity: 1; transform: translate(0, 0); }
+  55% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(var(--r)); }
+  100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 9rem)) rotate(calc(var(--r) * 1.8)); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
