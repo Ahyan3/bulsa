@@ -97,11 +97,15 @@ export function ConnectionBar() {
       else if (!ok) setOffline(true);
     };
     const down = () => setOffline(true);
+    // A new sw.js just took over: have it save every screen again.
+    const swapped = () => saveForOffline(true);
+    navigator.serviceWorker?.addEventListener("controllerchange", swapped);
     window.addEventListener("offline", down);
     window.addEventListener("online", check);
     document.addEventListener("visibilitychange", check);
     const poll = setInterval(() => connection().offline && check(), 15_000);
     return () => {
+      navigator.serviceWorker?.removeEventListener("controllerchange", swapped);
       window.removeEventListener("offline", down);
       window.removeEventListener("online", check);
       document.removeEventListener("visibilitychange", check);
