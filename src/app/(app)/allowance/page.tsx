@@ -13,7 +13,8 @@ import { SubmitButton } from "@/components/submit-button";
 import type { Allowance, Wallet } from "@/lib/types";
 import { addAllowance, deleteAllowance, receiveAllowance, setAllowanceAuto } from "../actions";
 import Link from "next/link";
-import { getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
+import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
+import { billsInMonth } from "@/lib/bills";
 import { duesByMonth, suggestedAllowance } from "@/lib/budget";
 
 export const metadata = { title: "Allowance" };
@@ -21,18 +22,20 @@ export const metadata = { title: "Allowance" };
 export default async function AllowancePage() {
   const supabase = await createClient();
   const today = manilaToday();
-  const [allowRes, walletRes, settings, dues] = await Promise.all([
+  const [allowRes, walletRes, settings, dues, bills] = await Promise.all([
     supabase.from("allowances").select("id,wallet_id,name,amount_centavos,schedule_days,next_date,auto_amount").order("next_date"),
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").eq("archived", false).order("created_at"),
     getSettings(supabase),
     getUpcomingDues(supabase),
+    getActiveBills(supabase),
   ]);
   const allowances = (must(allowRes) ?? []) as (Allowance & { auto_amount: boolean })[];
   const wallets = (must(walletRes) ?? []) as Wallet[];
   const walletName = new Map(wallets.map((w) => [w.id, w.name]));
   const walletById = new Map(wallets.map((w) => [w.id, w]));
   const hasSalary = settings.monthly_salary_centavos > 0;
-  const monthDues = duesByMonth(dues).get(today.slice(0, 7)) ?? 0;
+  const month = today.slice(0, 7);
+  const monthDues = (duesByMonth(dues).get(month) ?? 0) + billsInMonth(bills, month);
   const { perPayout } = suggestedAllowance(settings, monthDues, payoutsPerMonth(allowances) || 2);
 
   return (

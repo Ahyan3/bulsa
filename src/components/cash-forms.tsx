@@ -7,24 +7,31 @@ import { formatPeso } from "@/lib/money";
 import { EXPENSE_CATEGORIES, type Wallet } from "@/lib/types";
 import { recordCash, transfer } from "@/app/(app)/actions";
 
-/** Wallets with their logo and balance. `need`: marks the ones that can't cover this amount. */
+/**
+ * Wallets with their logo and balance. `need`: marks the ones that can't cover this amount.
+ * `none`: adds a last option, value "none", for money that didn't come from a wallet here.
+ */
 export function WalletPicker({
   wallets,
   name = "wallet_id",
   need = 0,
+  none,
   ...props
-}: { wallets: Wallet[]; name?: string; need?: number } & Omit<React.ComponentProps<typeof LogoPicker>, "name" | "options">) {
+}: { wallets: Wallet[]; name?: string; need?: number; none?: string } & Omit<React.ComponentProps<typeof LogoPicker>, "name" | "options">) {
   return (
     <LogoPicker
       {...props}
       name={name}
-      options={wallets.map((w) => ({
-        value: w.id,
-        label: w.name,
-        detail: formatPeso(w.balance_centavos),
-        cash: w.type === "cash",
-        short: w.balance_centavos < need,
-      }))}
+      options={[
+        ...wallets.map((w) => ({
+          value: w.id,
+          label: w.name,
+          detail: formatPeso(w.balance_centavos),
+          cash: w.type === "cash",
+          short: w.balance_centavos < need,
+        })),
+        ...(none ? [{ value: "none", label: none, blank: true }] : []),
+      ]}
     />
   );
 }

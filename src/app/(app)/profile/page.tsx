@@ -3,7 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { must } from "@/lib/errors";
 import { centavosToInput, formatPeso } from "@/lib/money";
 import { manilaToday } from "@/lib/dates";
-import { getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
+import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
+import { billsInMonth } from "@/lib/bills";
 import { borrowingRoom, duesByMonth, savingsTarget, suggestedAllowance, utangCap } from "@/lib/budget";
 import { Card, CardTitle, Progress } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
@@ -19,10 +20,11 @@ export default async function ProfilePage() {
   const supabase = await createClient();
   const today = manilaToday();
   const month = today.slice(0, 7);
-  const [{ data: claims }, settings, dues, allowRes] = await Promise.all([
+  const [{ data: claims }, settings, dues, bills, allowRes] = await Promise.all([
     supabase.auth.getClaims(),
     getSettings(supabase),
     getUpcomingDues(supabase),
+    getActiveBills(supabase),
     supabase.from("allowances").select("schedule_days"),
   ]);
   const email = (claims?.claims?.email as string | undefined) ?? "";
@@ -32,8 +34,9 @@ export default async function ProfilePage() {
   const salary = settings.monthly_salary_centavos;
   const cap = utangCap(settings);
   const thisMonthDues = duesByMonth(dues).get(month) ?? 0;
+  const thisMonthBills = billsInMonth(bills, month);
   const payouts = payoutsPerMonth(must(allowRes) ?? []) || 2;
-  const { spendable, perPayout } = suggestedAllowance(settings, thisMonthDues, payouts);
+  const { spendable, perPayout } = suggestedAllowance(settings, thisMonthDues + thisMonthBills, payouts);
   const room = borrowingRoom(settings, dues, month);
 
   return (
@@ -65,6 +68,12 @@ export default async function ProfilePage() {
               <dt className="text-xs text-muted-foreground">Savings target</dt>
               <dd className="tabular font-medium">{formatPeso(savingsTarget(settings))}</dd>
             </div>
+            {bills.length > 0 && (
+              <div>
+                <dt className="text-xs text-muted-foreground">Bills still due</dt>
+                <dd className="tabular font-medium">{formatPeso(thisMonthBills)}</dd>
+              </div>
+            )}
             <div>
               <dt className="text-xs text-muted-foreground">Left to live on</dt>
               <dd className={`tabular font-medium ${spendable < 0 ? "text-destructive" : ""}`}>{formatPeso(spendable)}</dd>
@@ -131,6 +140,10 @@ export default async function ProfilePage() {
       <Card className="divide-y divide-border py-1 text-sm">
         <Link href="/utang#available" className="flex min-h-11 items-center justify-between hover:underline">
           <span>Available credit and loans</span>
+          <span aria-hidden className="text-muted-foreground">→</span>
+        </Link>
+        <Link href="/bills" className="flex min-h-11 items-center justify-between hover:underline">
+          <span>Bills</span>
           <span aria-hidden className="text-muted-foreground">→</span>
         </Link>
         <Link href="/wallets" className="flex min-h-11 items-center justify-between hover:underline">

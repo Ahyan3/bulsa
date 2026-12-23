@@ -17,6 +17,7 @@ export const metadata = { title: "Activity" };
 type Row = Transaction & {
   installment: { seq: number; utang: { title: string; lender: { name: string } | null } | null } | null;
   credit_line: { name: string; lender: { name: string } | null } | null;
+  bill: { name: string } | null;
 };
 
 const EMOJI = new Map(EXPENSE_CATEGORIES.map((c) => [c.name, c.emoji]));
@@ -25,6 +26,7 @@ const EMOJI = new Map(EXPENSE_CATEGORIES.map((c) => [c.name, c.emoji]));
 function RowIcon({ t, wallets }: { t: Row; wallets: Map<string, Wallet> }) {
   if (t.type === "expense")
     return <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-lg">{EMOJI.get(t.category ?? "") ?? "✨"}</span>;
+  if (t.category === "bill") return <BrandLogo name={t.bill?.name ?? t.note ?? "Bill"} />;
   const lender = t.installment?.utang?.lender?.name ?? t.credit_line?.lender?.name;
   if (t.type === "payment" && lender) return <BrandLogo name={lender} />;
   const w = wallets.get((t.type === "transfer" ? t.to_wallet_id : t.wallet_id) ?? "");
@@ -40,12 +42,12 @@ export default async function ActivityPage() {
   const [txRes, walletRes, monthRes] = await Promise.all([
     supabase
       .from("transactions")
-      .select("id,wallet_id,to_wallet_id,type,amount_centavos,category,installment_id,credit_line_id,occurred_on,note,installment:installments(seq,utang:utangs(title,lender:lenders(name))),credit_line:credit_lines(name,lender:lenders(name))")
+      .select("id,wallet_id,to_wallet_id,type,amount_centavos,category,installment_id,credit_line_id,bill_id,bill_due_date,occurred_on,note,installment:installments(seq,utang:utangs(title,lender:lenders(name))),credit_line:credit_lines(name,lender:lenders(name)),bill:bills(name)")
       .order("occurred_on", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(PAGE),
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").order("created_at"),
-    supabase.from("transactions").select("type,amount_centavos").gte("occurred_on", monthStart).in("type", ["expense", "income", "payment"]),
+    supabase.from("transactions").select("type,amount_centavos,category").gte("occurred_on", monthStart).in("type", ["expense", "income", "payment"]),
   ]);
   const txs = (must(txRes) ?? []) as unknown as Row[];
   const allWallets = (must(walletRes) ?? []) as Wallet[];
@@ -53,7 +55,8 @@ export default async function ActivityPage() {
   const name = new Map(allWallets.map((w) => [w.id, w.name]));
   const walletById = new Map(allWallets.map((w) => [w.id, w]));
   const month = must(monthRes) ?? [];
-  const sum = (t: string) => month.filter((m) => m.type === t).reduce((s, m) => s + m.amount_centavos, 0);
+  const kind = (m: { type: string; category: string | null }) => (m.type === "payment" && m.category === "bill" ? "bill" : m.type);
+  const sum = (t: string) => month.filter((m) => kind(m) === t).reduce((s, m) => s + m.amount_centavos, 0);
 
   // group by date
   const groups = new Map<string, Row[]>();
@@ -72,6 +75,7 @@ export default async function ActivityPage() {
           {[
             ["Spent", "expense"],
             ["Utang paid", "payment"],
+            ["Bills paid", "bill"],
             ["Money in", "income"],
           ].map(([label, type]) => (
             <div key={type} className="flex items-baseline justify-between gap-3">
@@ -107,18 +111,19 @@ export default async function ActivityPage() {
           <Card className="divide-y divide-border p-0">
             {items.map((t) => {
               const sign = t.type === "income" ? "+" : t.type === "transfer" ? "" : "−";
+              const isBill = t.type === "payment" && t.category === "bill";
               const label =
                 t.type === "transfer"
                   ? `${name.get(t.wallet_id ?? "") ?? "?"} → ${name.get(t.to_wallet_id ?? "") ?? "?"}`
                   : t.type === "payment"
-                    ? (t.installment?.utang?.title ?? t.credit_line?.name ?? "Utang payment")
+                    ? (isBill ? (t.bill?.name ?? t.note ?? "Bill") : (t.installment?.utang?.title ?? t.credit_line?.name ?? "Utang payment"))
                     : t.category === "allowance"
                       ? (t.note ?? "Allowance")
                       : t.category || (t.type === "income" ? "Income" : "Spending");
               const details = [
-                t.type !== "transfer" && (name.get(t.wallet_id ?? "") ?? "Deleted wallet"),
-                t.type === "payment" && "Utang payment",
-                t.category === "allowance" ? "Allowance" : t.note,
+                t.type !== "transfer" && (name.get(t.wallet_id ?? "") ?? (isBill ? "Not from a wallet" : "Deleted wallet")),
+                t.type === "payment" && (isBill ? "Bill" : "Utang payment"),
+                t.category === "allowance" ? "Allowance" : !isBill && t.note,
               ].filter((d) => d && d !== label);
               return (
                 <div key={t.id} className="flex items-center justify-between gap-3 px-4 py-3">

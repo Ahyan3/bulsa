@@ -34,8 +34,10 @@ export type Option = {
   capUsed: boolean;
   /** Worst case per month, or null when unknown. */
   monthly: number | null;
-  /** Largest month once this loan is added, worst case. */
-  peak: { month: string; total: number } | null;
+  /** Largest month once this loan is added, utang and bills together, worst case. */
+  peak: { month: string; total: number };
+  /** First month this loan puts over your utang cap. Bills don't count toward the cap. */
+  overCap: { month: string; total: number } | null;
   /** Percent taken out before you get the money. */
   upfront: number;
   terms: LoanTerms | null;
@@ -127,16 +129,23 @@ export function suggestLoans({
   months: asked,
   purpose,
   dues,
+  bills = [],
+  cap = null,
   today,
 }: {
   lenders: SuggestLender[];
   need: number;
   months: number;
   purpose: Purpose;
+  /** Unpaid utang. */
   dues: Due[];
+  bills?: Due[];
+  /** Null: no cap to check. */
+  cap?: number | null;
   today: string;
 }): { options: Option[]; skipped: Skipped[] } {
-  const byMonth = duesByMonth(dues);
+  const utangByMonth = duesByMonth(dues);
+  const allByMonth = duesByMonth([...dues, ...bills]);
   const options: Option[] = [];
   const skipped: Skipped[] = [];
 
@@ -165,9 +174,10 @@ export function suggestLoans({
     }
     // With no figure at all, the money itself still has to come back, so that is the least each month gets.
     const plan = planInstallments(need + (cost.high ?? cost.low ?? 0), months, "monthly", addMonths(today, 1));
-    const peak = plan
-      .map((p) => ({ month: p.due_date.slice(0, 7), total: (byMonth.get(p.due_date.slice(0, 7)) ?? 0) + p.amount_centavos }))
-      .reduce((a, b) => (b.total > a.total ? b : a));
+    const added = (to: Map<string, number>) =>
+      plan.map((p) => ({ month: p.due_date.slice(0, 7), total: (to.get(p.due_date.slice(0, 7)) ?? 0) + p.amount_centavos }));
+    const peak = added(allByMonth).reduce((a, b) => (b.total > a.total ? b : a));
+    const overCap = cap == null ? null : (added(utangByMonth).find((m) => m.total > cap) ?? null);
     options.push({
       id: l.id,
       name: l.name,
@@ -178,6 +188,7 @@ export function suggestLoans({
       capUsed: cost.capUsed,
       monthly: cost.high == null ? null : Math.max(...plan.map((p) => p.amount_centavos)),
       peak,
+      overCap,
       upfront: cost.upfront,
       terms,
     });

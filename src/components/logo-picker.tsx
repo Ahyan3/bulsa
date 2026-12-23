@@ -5,7 +5,13 @@ import { BrandLogo } from "@/components/brand-logo";
 import { Modal } from "@/components/modal";
 import { cn } from "@/lib/utils";
 
-export type LogoOption = { value: string; label: string; detail?: string; cash?: boolean; short?: boolean; hidden?: boolean };
+export type LogoOption = { value: string; label: string; detail?: string; cash?: boolean; short?: boolean; hidden?: boolean; blank?: boolean };
+
+/** `blank` options aren't an account, so they get a plain box instead of a logo. */
+function OptionLogo({ o }: { o: LogoOption }) {
+  if (o.blank) return <span aria-hidden className="h-6 w-6 shrink-0 rounded-md border border-dashed border-muted-foreground" />;
+  return <BrandLogo name={o.label} cash={o.cash} size="sm" />;
+}
 
 /**
  * A select that shows logos. The list opens in a dialog. A real <select> holds the value,
@@ -88,7 +94,7 @@ export function LogoPicker({
         onClick={() => setOpen(true)}
         className="flex h-11 w-full min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-background px-2.5 text-left"
       >
-        {picked && <BrandLogo name={picked.label} cash={picked.cash} size="sm" />}
+        {picked && <OptionLogo o={picked} />}
         <span id={`${id}-v`} className={cn("min-w-0 flex-1 truncate", !picked && "text-muted-foreground")}>
           {picked?.label ?? placeholder}
         </span>
@@ -106,7 +112,7 @@ export function LogoPicker({
                 onClick={() => pick(o.value)}
                 className={cn("flex min-h-12 w-full items-center gap-3 rounded-lg px-2 text-left", o.value === picked?.value ? "bg-primary/10" : "hover:bg-muted")}
               >
-                <BrandLogo name={o.label} cash={o.cash} size="sm" />
+                <OptionLogo o={o} />
                 <span className="min-w-0 flex-1 truncate font-medium">{o.label}</span>
                 {o.detail && <span className={cn("shrink-0 tabular", o.short ? "text-destructive" : "text-muted-foreground")}>{o.detail}</span>}
               </button>

@@ -72,3 +72,20 @@ test("a lender with another term is shown after, and the heaviest month includes
   assert.deepEqual(options[1].extra, { low: 4060, high: 5070 });
   assert.deepEqual(options[1].peak, { month: "2027-01", total: 100000 + 105070 });
 });
+
+test("bills make months heavier but don't count toward the utang cap", () => {
+  const run = (cap: number) =>
+    suggestLoans({
+      lenders: [lender("BillEase", 1000000, { known: { monthly: 0, from: "quote" } })],
+      need: 300000,
+      months: 3,
+      purpose: "cash",
+      dues: [{ due_date: "2027-01-10", amount_centavos: 100000 }],
+      bills: [{ due_date: "2027-01-19", amount_centavos: 800000 }, { due_date: "2027-02-19", amount_centavos: 950000 }],
+      cap,
+      today: "2026-12-23",
+    }).options[0];
+  assert.deepEqual(run(200000).peak, { month: "2027-02", total: 1050000 });
+  assert.equal(run(200000).overCap, null);
+  assert.deepEqual(run(199999).overCap, { month: "2027-01", total: 200000 });
+});

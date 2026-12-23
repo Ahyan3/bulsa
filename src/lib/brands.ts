@@ -1,6 +1,6 @@
 import type { WalletType } from "./types.ts";
 
-// Banks, e-wallets and lenders Bulsa knows the logo of. Files live in public/brands/<slug>.png;
+// Banks, e-wallets, lenders and billers Bulsa knows the logo of. Files live in public/brands/<slug>.png;
 // where each one came from is listed in public/brands/SOURCES.md.
 export type Brand = { slug: string; name: string; match: RegExp; wallet?: WalletType };
 
@@ -29,6 +29,8 @@ export const BRANDS: Brand[] = [
   { slug: "atome", name: "Atome", match: /\batome\b/ },
   { slug: "tala", name: "Tala", match: /\btala\b/ },
   { slug: "lazada", name: "LazPayLater", match: /\blaz(ada|pay)/ },
+  { slug: "claude", name: "Claude", match: /\bclaude\b/ },
+  { slug: "honda", name: "Honda", match: /\bhonda\b|\badv ?1\d\d\b/ },
 ];
 
 export function brandFor(name: string): Brand | null {

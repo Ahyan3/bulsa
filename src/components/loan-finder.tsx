@@ -64,6 +64,7 @@ function feeText({ extra: { low, high }, capUsed }: Option) {
 export function LoanFinder({
   lenders,
   dues,
+  bills,
   today,
   cap,
   capPercent,
@@ -71,6 +72,7 @@ export function LoanFinder({
 }: {
   lenders: SuggestLender[];
   dues: Due[];
+  bills: Due[];
   today: string;
   cap: number;
   capPercent: number;
@@ -79,20 +81,21 @@ export function LoanFinder({
   const [ask, setAsk] = useState<{ amount: string; months: number; purpose: Purpose }>({ amount: "", months: 3, purpose: "cash" });
   const raw = useSyncExternalStore(subscribe, readQuotes, () => "{}");
   const need = parsePeso(ask.amount) ?? 0;
+  const activeCap = salary > 0 && cap > 0 ? cap : null;
 
   const result = useMemo(() => {
     if (need <= 0) return null;
     const quotes = parseQuotes(raw);
     const known = (l: SuggestLender): KnownRate | undefined => (quotes[l.id] != null ? { monthly: quotes[l.id], from: "quote" } : l.known);
-    return suggestLoans({ lenders: lenders.map((l) => ({ ...l, known: known(l) })), need, months: ask.months, purpose: ask.purpose, dues, today });
-  }, [lenders, dues, today, need, ask.months, ask.purpose, raw]);
+    return suggestLoans({ lenders: lenders.map((l) => ({ ...l, known: known(l) })), need, months: ask.months, purpose: ask.purpose, dues, bills, cap: activeCap, today });
+  }, [lenders, dues, bills, activeCap, today, need, ask.months, ask.purpose, raw]);
 
   const same = result?.options.filter((o) => o.sameTerm) ?? [];
   const other = result?.options.filter((o) => !o.sameTerm) ?? [];
   const best = same[0];
   const rivals = best && isSolid(best) ? same.slice(1).filter((o) => (o.extra.low ?? 0) < best.extra.high!) : [];
   const cheaper = best?.extra.high != null ? other.find((o) => isSolid(o) && o.extra.high! < best.extra.high!) : undefined;
-  const card = { need, cap: salary > 0 && cap > 0 ? cap : null };
+  const card = { need, cap: activeCap };
 
   return (
     <div className="grid gap-4">
@@ -122,7 +125,7 @@ export function LoanFinder({
         />
       </form>
 
-      <BeforeYouBorrow dues={dues} today={today} salary={salary} cap={cap} capPercent={capPercent} />
+      <BeforeYouBorrow dues={[...dues, ...bills]} today={today} salary={salary} cap={cap} capPercent={capPercent} />
 
       {!result ? (
         <p className="text-sm text-muted-foreground">
@@ -205,7 +208,7 @@ function BeforeYouBorrow({ dues, today, salary, cap, capPercent }: { dues: Due[]
     <div className="grid gap-1 rounded-lg bg-amber-500/15 p-3 text-sm">
       {heaviest && (
         <p>
-          Your heaviest month is {monthLabel(heaviest[0])}, with <b className="tabular">{formatPeso(heaviest[1])}</b> already due
+          Your heaviest month is {monthLabel(heaviest[0])}, with <b className="tabular">{formatPeso(heaviest[1])}</b> already due in utang and bills
           {salary > 0 && ` (${Math.round((heaviest[1] / salary) * 100)}% of your salary)`}.
         </p>
       )}
@@ -221,7 +224,6 @@ function BeforeYouBorrow({ dues, today, salary, cap, capPercent }: { dues: Due[]
 
 function OptionCard({ o, best, need, cap }: { o: Option; best: boolean; need: number; cap: number | null }) {
   const basis = BASIS[o.basis];
-  const over = o.peak != null && cap != null && o.peak.total > cap;
   const exact = o.extra.low === o.extra.high;
   const upTo = exact ? "" : "Up to ";
   return (
@@ -249,10 +251,13 @@ function OptionCard({ o, best, need, cap }: { o: Option; best: boolean; need: nu
         </div>
       </dl>
 
-      {o.peak && (
-        <p className={`text-xs ${over ? "font-medium text-destructive" : "text-muted-foreground"}`}>
-          {monthLabel(o.peak.month)} would have {o.extra.high == null ? "at least " : exact ? "" : "up to "}
-          {formatPeso(o.peak.total)} due in total{over && `, over your ${formatPeso(cap!)} cap`}.
+      <p className="text-xs text-muted-foreground">
+        {monthLabel(o.peak.month)} would have {o.extra.high == null ? "at least " : exact ? "" : "up to "}
+        {formatPeso(o.peak.total)} due in total, utang and bills.
+      </p>
+      {o.overCap && cap != null && (
+        <p className="text-xs font-medium text-destructive">
+          Utang in {monthLabel(o.overCap.month)} would reach {formatPeso(o.overCap.total)}, over your {formatPeso(cap)} cap.
         </p>
       )}
       {o.upfront > 0 && (
