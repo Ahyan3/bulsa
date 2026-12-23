@@ -87,11 +87,8 @@ function LaterFields({ lender, later, draft }: { lender: PayLaterLender; later: 
       </Label>
       <Label>
         First due date
-        <Input name="later_first_due" type="date" required min={draft.on} value={firstDue} onChange={(e) => setPicked(e.target.value)} />
+        <Input name="later_first_due" type="date" required min={draft.on} value={firstDue} onChange={(e) => setPicked(e.target.value)} className="px-2" />
       </Label>
-      <p className="col-span-2 text-xs text-muted-foreground">
-        Check the date in the {lender.name} app. Leave the total blank if there is no fee. This adds to your utang and leaves your wallets as they are.
-      </p>
       {shown && (
         <div aria-live="polite" className={cn("col-span-2 grid gap-1 rounded-lg p-2.5 text-sm", over ? "bg-destructive/10 text-destructive" : "bg-muted")}>
           <p className="font-medium">
@@ -112,6 +109,9 @@ function LaterFields({ lender, later, draft }: { lender: PayLaterLender; later: 
       {lender.available != null && total > lender.available && (
         <p className="col-span-2 text-sm text-destructive">That is more than the {formatPeso(lender.available)} credit left in {lender.name}.</p>
       )}
+      <p className="col-span-2 text-xs text-muted-foreground">
+        Check the date in the {lender.name} app. Leave the total blank if there is no fee. This adds to your utang and leaves your wallets as they are.
+      </p>
     </div>
   );
 }

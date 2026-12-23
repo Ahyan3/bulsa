@@ -318,7 +318,7 @@ async function payLater(supabase: Supabase, fd: FormData, lenderId: string, amou
 
   const { data: utangId, error } = await supabase.rpc("create_utang", {
     p_lender_id: lender.id,
-    p_title: (note || `${category || "Spending"}, ${formatDate(on)}`).slice(0, 100),
+    p_title: (note || `${category || "Spending"}, ${formatDate(on).split(", ")[1]}`).slice(0, 100),
     p_principal: amount,
     p_total: total,
     p_count: count,
