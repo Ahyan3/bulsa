@@ -4,11 +4,12 @@ import { addDays } from "./dates.ts";
 import { duesByMonth, type Due } from "./budget.ts";
 import type { Bill } from "./types.ts";
 
-// Paying with SPayLater or TikTok PayLater. It's credit: no wallet goes down, an utang is added instead.
+// Paying with SPayLater or TikTok PayLater. It's credit: no wallet goes down until a bill is paid.
+// Each lender sends one bill a month, and a purchase adds its share to the bills of the months it is paid over.
 
 /** The ones offered in "Paid from", and the due day used until there is an utang to copy it from. */
 const PAY_LATER = [
-  { match: /^s ?pay ?later\b|\bshopee\b.*\bpay ?later\b/, dueDay: 10 },
+  { match: /^s ?pay ?later\b|\bshopee\b.*\bpay ?later\b/, dueDay: 15 },
   { match: /\btik ?tok\b.*\bpay ?later\b/, dueDay: 16 },
 ];
 const known = (name: string) => {
@@ -24,7 +25,10 @@ export const LATER_PREFIX = "later:";
 /** Lenders bill about this many days before the due date, so a purchase closer than this goes to the next bill. */
 const BILLED_DAYS_BEFORE = 10;
 
-export type PayLaterLender = { id: string; name: string; available: number | null; dueDay: number };
+export type PayLaterLender = { id: string; name: string; available: number | null; dueDay: number;
+  /** Unpaid now, by month: { "2027-01": 22758 } */
+  bills: Record<string, number>;
+};
 export type PayLater = {
   lenders: PayLaterLender[];
   /** What is already due per month, bills included, like "Dues by month" on Home. */
@@ -51,8 +55,9 @@ export function payLaterOptions({ lenders, utangs, lines, dues, bills, salary, t
     lenders: lenders.flatMap((l) => {
       const p = known(l.name);
       if (!p) return [];
-      const last = utangs.filter((u) => u.lender_id === l.id).flatMap((u) => u.installments.map((i) => i.due_date)).sort().at(-1);
-      return [{ id: l.id, name: l.name, available: credit.get(l.id) ?? null, dueDay: last ? Number(last.slice(8)) : p.dueDay }];
+      const mine = utangs.filter((u) => u.lender_id === l.id).flatMap((u) => u.installments);
+      const last = mine.map((i) => i.due_date).sort().at(-1);
+      return [{ id: l.id, name: l.name, available: credit.get(l.id) ?? null, dueDay: last ? Number(last.slice(8)) : p.dueDay, bills: Object.fromEntries(duesByMonth(mine.filter((i) => i.status !== "paid"))) }];
     }),
     months: Object.fromEntries(duesByMonth([...dues, ...billed])),
     salary,
@@ -67,3 +72,6 @@ export function firstLaterDue(boughtOn: string, dueDay: number): string {
     if (due > earliest) return due;
   }
 }
+
+/** Last day of a date's month. */
+export const monthEnd = (date: string) => nextBillDate(date, 31, 0);

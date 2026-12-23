@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstLaterDue, isPayLater, payLaterOptions } from "./paylater.ts";
+import { firstLaterDue, isPayLater, monthEnd, payLaterOptions } from "./paylater.ts";
 
 test("only the pay-later lenders are offered", () => {
   for (const n of ["SPayLater", "S PayLater", "Shopee PayLater", "TikTok Shop PayLater", "Tiktok Paylater"]) assert.ok(isPayLater(n), n);
@@ -15,6 +15,11 @@ test("first due date skips a bill that is already out", () => {
   assert.equal(firstLaterDue("2027-01-31", 31), "2027-02-28");
 });
 
+test("a bill's date can move inside its month", () => {
+  assert.equal(monthEnd("2027-02-15"), "2027-02-28");
+  assert.equal(monthEnd("2026-12-31"), "2026-12-31");
+});
+
 test("credit left, due day and month totals", () => {
   const lender = (id: string, name: string, limit: number | null) => ({ id, name, kind: "bnpl", credit_limit_centavos: limit });
   const p = payLaterOptions({
@@ -27,8 +32,8 @@ test("credit left, due day and month totals", () => {
     today: "2026-12-23",
   });
   assert.deepEqual(p.lenders, [
-    { id: "s", name: "SPayLater", available: 765400, dueDay: 12 },
-    { id: "t", name: "TikTok Shop PayLater", available: null, dueDay: 16 },
+    { id: "s", name: "SPayLater", available: 765400, dueDay: 12, bills: { "2027-02": 12700 } },
+    { id: "t", name: "TikTok Shop PayLater", available: null, dueDay: 16, bills: {} },
   ]);
   assert.deepEqual(p.months, { "2027-01": 800000, "2027-02": 812700 });
 });

@@ -33,7 +33,7 @@ type DueRow = {
   due_date: string;
   amount_centavos: number;
   seq: number;
-  utang: { id: string; title: string; installment_count: number; lender: { name: string } | null } | null;
+  utang: { id: string; title: string; installment_count: number; monthly_bills: boolean; lender: { name: string } | null } | null;
 };
 
 function DueLines({ title, lender, detail, amount, date, today }: { title: string; lender: string; detail: string; amount: number; date: string; today: string }) {
@@ -63,7 +63,7 @@ export default async function Dashboard() {
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").order("created_at"),
     supabase
       .from("installments")
-      .select("id,due_date,amount_centavos,seq,utang:utangs(id,title,installment_count,lender:lenders(name))")
+      .select("id,due_date,amount_centavos,seq,utang:utangs(id,title,installment_count,monthly_bills,lender:lenders(name))")
       .eq("status", "upcoming")
       .order("due_date"),
     supabase.from("allowances").select("id,wallet_id,name,amount_centavos,schedule_days,next_date,auto_amount").order("next_date"),
@@ -166,7 +166,7 @@ export default async function Dashboard() {
           <DueLines
             title={i.utang?.title ?? "Utang"}
             lender={i.utang?.lender?.name ?? i.utang?.title ?? "Utang"}
-            detail={`${i.seq}/${i.utang?.installment_count} · ${i.utang?.lender?.name ?? ""}`}
+            detail={i.utang?.monthly_bills ? "Monthly bill" : `${i.seq}/${i.utang?.installment_count} · ${i.utang?.lender?.name ?? ""}`}
             amount={i.amount_centavos}
             date={i.due_date}
             today={today}

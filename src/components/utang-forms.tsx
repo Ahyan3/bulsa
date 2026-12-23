@@ -4,7 +4,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { Input } from "@/components/ui/input";
 
 export const DELETE_UTANG_NOTE =
-  "Removes it and its installments. Wallet balances from past payments stay as they are; undo payments first if you want them back. If it came from spending you logged and nothing is paid yet, that spending is removed too.";
+  "Removes it and its installments. Wallet balances from past payments stay as they are; undo payments first if you want them back.";
 
 export function RenameUtangForm({ id, title }: { id: string; title: string }) {
   return (

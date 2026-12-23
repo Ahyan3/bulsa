@@ -157,6 +157,26 @@ export async function createUtang(_prev: ActionState, fd: FormData): Promise<Act
       }
     }
 
+    // Pay-later lenders have one bill a month, so this goes on top of the bills already there.
+    const lender = must(await supabase.from("lenders").select("name").eq("id", lenderId).maybeSingle());
+    if (lender && isPayLater(lender.name)) {
+      if (principal <= 0) throw new FormError("Amount borrowed must be more than ₱0");
+      if (frequency !== "monthly") throw new FormError(`${lender.name} is paid monthly. Pick "Month" under Pay every.`);
+      const added = await supabase.rpc("add_paylater_purchase", {
+        p_lender_id: lenderId,
+        p_title: title,
+        p_amount: principal,
+        p_total: total,
+        p_months: count,
+        p_bought_on: start,
+        p_first_due: firstDue,
+        p_log: false,
+      });
+      check(added.error);
+      refresh();
+      redirect(`/utang/${added.data}`);
+    }
+
     const { data, error } = await supabase.rpc("create_utang", {
       p_lender_id: lenderId,
       p_title: title,
@@ -177,9 +197,7 @@ export async function deleteUtang(_prev: ActionState, fd: FormData): Promise<Act
   return run(async () => {
     const id = str(fd, "id");
     const supabase = await createClient();
-    const spending = await unpaidPurchase(supabase, id);
     check((await supabase.from("utangs").delete().eq("id", id)).error);
-    if (spending.length) check((await supabase.from("transactions").delete().in("id", spending)).error);
     refresh();
     redirect("/utang");
   });
@@ -326,11 +344,8 @@ export async function setBuffer(_prev: ActionState, fd: FormData): Promise<Actio
 
 /* Spending, income, transfers ---------------------------------------- */
 
-/**
- * Spending on SPayLater or TikTok PayLater: an utang for what is owed, plus the spending itself. The spending has
- * no wallet, so no balance changes until a due is paid, and installment_id ties it to the utang.
- */
-async function payLater(supabase: Supabase, fd: FormData, lenderId: string, amount: number, on: string): Promise<ToastMessage> {
+/** A purchase on SPayLater or TikTok PayLater: its share is added to each monthly bill. No wallet changes until a bill is paid. */
+async function payLater(supabase: Supabase, fd: FormData, lenderId: string, amount: number, on: string, log = true): Promise<ToastMessage> {
   const lender = must(await supabase.from("lenders").select("id,name").eq("id", lenderId).maybeSingle());
   if (!lender || !isPayLater(lender.name)) throw new FormError("Pick a wallet or a pay-later app");
   const total = str(fd, "later_total") ? money(fd, "later_total", "Total with fees") : amount;
@@ -341,49 +356,62 @@ async function payLater(supabase: Supabase, fd: FormData, lenderId: string, amou
   if (firstDue < on) throw new FormError("First due date can't be before the day you bought it");
   const category = str(fd, "category");
   const note = str(fd, "note");
-
-  const { data: utangId, error } = await supabase.rpc("create_utang", {
+  const { error } = await supabase.rpc("add_paylater_purchase", {
     p_lender_id: lender.id,
     p_title: (note || `${category || "Spending"}, ${formatDate(on).split(", ")[1]}`).slice(0, 100),
-    p_principal: amount,
+    p_amount: amount,
     p_total: total,
-    p_count: count,
-    p_frequency: "monthly",
-    p_start_date: on,
+    p_months: count,
+    p_bought_on: on,
     p_first_due: firstDue,
+    p_log: log,
+    p_category: category,
+    p_note: note,
   });
   check(error);
-  const first = await supabase.from("installments").select("id").eq("utang_id", utangId).eq("seq", 1).single();
-  const saved = first.error
-    ? first
-    : await supabase.from("transactions").insert({
-        type: "expense",
-        amount_centavos: amount,
-        category: category || null,
-        note: note || null,
-        occurred_on: on,
-        installment_id: first.data.id,
-      });
-  if (saved.error) {
-    // Both or neither, so trying again can't add the utang twice.
-    const undo = await supabase.from("utangs").delete().eq("id", utangId);
-    refresh();
-    if (undo.error) throw new FormError("The utang was added but the spending wasn't. Delete it on the Utang page, then try again.");
-    check(saved.error);
-  }
   refresh();
   return {
     text: `${formatPeso(amount)} on ${lender.name}`,
-    detail: `Added to your utang. ${count === 1 ? "Due" : "First due"} ${formatDate(firstDue)}.`,
+    detail: count === 1 ? `Added to your ${monthLabel(firstDue.slice(0, 7))} bill.` : `Added to ${count} monthly bills, from ${monthLabel(firstDue.slice(0, 7))}.`,
   };
 }
 
-/** The spending that created an utang, while nothing on that utang is paid. */
-async function unpaidPurchase(supabase: Supabase, utangId: string) {
-  const items = must(await supabase.from("installments").select("id,status").eq("utang_id", utangId)) ?? [];
-  if (!items.length || items.some((i) => i.status === "paid")) return [];
-  const rows = must(await supabase.from("transactions").select("id").eq("type", "expense").in("installment_id", items.map((i) => i.id)));
-  return (rows ?? []).map((r) => r.id as string);
+export async function addPurchase(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const amount = money(fd, "amount", "Amount");
+    if (amount <= 0) throw new FormError("Amount must be more than ₱0");
+    const on = date(fd, "occurred_on", "Bought on");
+    fd.set("category", "Shopping");
+    return payLater(await createClient(), fd, str(fd, "lender_id"), amount, on, str(fd, "log") === "on");
+  });
+}
+
+export async function removePurchase(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const supabase = await createClient();
+    check((await supabase.rpc("remove_paylater_purchase", { p_purchase_id: str(fd, "id") })).error);
+    refresh();
+    // If it was the only thing on the bills, its page is gone too.
+    const left = await supabase.from("utangs").select("id").eq("id", str(fd, "utang_id")).maybeSingle();
+    if (!left.error && !left.data) redirect("/utang");
+  });
+}
+
+/** Correct a pay-later lender's unpaid bills to match its app. */
+export async function saveBills(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const [ids, was, amounts, dates] = ["bill_id", "was", "amount", "due_date"].map((k) => fd.getAll(k).map(String));
+    const bills = ids.map((id, n) => {
+      const due = dates[n] ?? "";
+      if (!DATE_RE.test(due)) throw new FormError("Due date: pick a date");
+      const amount = parsePeso(amounts[n]);
+      if (amount == null || amount < 0) throw new FormError(`${formatDate(due)}: enter an amount like 1,234.50`);
+      return { id, was: Number(was[n]), amount, due_date: due };
+    });
+    const supabase = await createClient();
+    check((await supabase.rpc("save_monthly_bills", { p_utang_id: str(fd, "utang_id"), p_bills: bills })).error);
+    refresh();
+  });
 }
 
 export async function recordCash(_prev: ActionState, fd: FormData): Promise<ActionState> {
@@ -435,15 +463,10 @@ export async function deleteTransaction(_prev: ActionState, fd: FormData): Promi
   return run(async () => {
     const supabase = await createClient();
     const id = str(fd, "id");
-    const t = must(await supabase.from("transactions").select("type,installment:installments(utang_id)").eq("id", id).maybeSingle());
-    const utangId = (t?.installment as unknown as { utang_id: string } | null)?.utang_id;
-    if (t?.type === "expense" && utangId) {
-      // Bought with a pay-later app: the utang goes too, unless some of it is already paid.
-      const paid = must(await supabase.from("installments").select("id").eq("utang_id", utangId).eq("status", "paid").limit(1));
-      if (paid?.length) throw new FormError("Part of this is already paid. Undo those payments on its Utang page first.");
-      check((await supabase.from("utangs").delete().eq("id", utangId)).error);
-    }
-    check((await supabase.rpc("delete_transaction", { p_id: id })).error);
+    const t = must(await supabase.from("transactions").select("purchase_id").eq("id", id).maybeSingle());
+    // Bought with a pay-later app: it leaves the monthly bills too, and takes this spending with it.
+    if (t?.purchase_id) check((await supabase.rpc("remove_paylater_purchase", { p_purchase_id: t.purchase_id })).error);
+    else check((await supabase.rpc("delete_transaction", { p_id: id })).error);
     refresh();
   });
 }

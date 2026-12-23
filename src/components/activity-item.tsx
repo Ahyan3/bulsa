@@ -14,7 +14,7 @@ import type { Wallet } from "@/lib/types";
 /** One entry on the Activity page. On phones: swipe right to delete, left to log the same thing again. */
 export function ActivityItem({ t, all, wallets, today, later }: { t: ActivityRow; all: Map<string, Wallet>; wallets: Wallet[]; today: string; later: PayLater }) {
   const { label } = activityText(t, all);
-  const success = t.installment_id ? "Deleted, and taken off your utang." : "Deleted. Balance put back.";
+  const success = t.purchase_id ? "Deleted, and taken off your bills." : "Deleted. Balance put back.";
   // Payments are undone where they were made, and an allowance has its own Received button.
   const removable = t.type !== "payment";
   const again = wallets.length > 0 && (t.type === "expense" || (t.type === "income" && t.category !== "allowance") || (t.type === "transfer" && wallets.length > 1));
@@ -28,7 +28,7 @@ export function ActivityItem({ t, all, wallets, today, later }: { t: ActivityRow
           title: `Delete ${label}?`,
           body: (
             <DeleteForm action={deleteTransaction} id={t.id} success={success} button="Delete">
-              {t.installment_id ? "The utang it added goes too, unless part of it is already paid." : "The wallet balance goes back to what it was before this."}
+              {t.purchase_id ? "Its share comes off your monthly bills too, unless part of it is already paid." : "The wallet balance goes back to what it was before this."}
             </DeleteForm>
           ),
         },

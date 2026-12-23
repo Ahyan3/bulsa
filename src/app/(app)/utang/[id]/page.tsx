@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
 import { dbErrorText, FormError, must } from "@/lib/errors";
+import { getPayLater } from "@/lib/data";
 import { formatPeso } from "@/lib/money";
 import { addDays, formatDate, manilaToday, now } from "@/lib/dates";
 import { Badge, CARD, Card, Steps } from "@/components/ui/card";
@@ -11,11 +12,12 @@ import { BrandLogo } from "@/components/brand-logo";
 import { FormDialog, PageActions } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
+import { PayLaterPage } from "@/components/pay-later-account";
 import { PayForm } from "@/components/pay-form";
 import { SubmitButton } from "@/components/submit-button";
 import { SwipeCard } from "@/components/swipe-card";
 import { DELETE_UTANG_NOTE, RenameUtangForm } from "@/components/utang-forms";
-import { FREQUENCY_LABEL, type Installment, type Utang, type Wallet } from "@/lib/types";
+import { FREQUENCY_LABEL, type Installment, type Purchase, type Utang, type Wallet } from "@/lib/types";
 import { deleteUtang, unpayInstallment } from "../../actions";
 
 export const metadata = { title: "Utang" };
@@ -25,7 +27,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
   const supabase = await createClient();
   const today = manilaToday();
   const [utangRes, instRes, walletRes] = await Promise.all([
-    supabase.from("utangs").select("*, lender:lenders(name)").eq("id", id).maybeSingle(),
+    supabase.from("utangs").select("*, lender:lenders(id,name)").eq("id", id).maybeSingle(),
     supabase.from("installments").select("*").eq("utang_id", id).order("seq"),
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").eq("archived", false).order("created_at"),
   ]);
@@ -33,10 +35,25 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
   if (utangRes.error?.code === "22P02") notFound();
   if (utangRes.error) throw new FormError(dbErrorText(utangRes.error));
   if (!utangRes.data) notFound();
-  const u = utangRes.data as Utang & { lender: { name: string } | null };
+  const u = utangRes.data as Utang & { lender: { id: string; name: string } | null };
   const items = (must(instRes) ?? []) as Installment[];
   const wallets = (must(walletRes) ?? []) as Wallet[];
   const walletName = new Map(wallets.map((w) => [w.id, w.name]));
+
+  if (u.monthly_bills && u.lender) {
+    const [purchaseRes, later] = await Promise.all([
+      supabase
+        .from("paylater_purchases")
+        .select("id,title,total_centavos,months,first_due_date")
+        .eq("utang_id", id)
+        .order("bought_on", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(50),
+      getPayLater(supabase, today),
+    ]);
+    const purchases = (must(purchaseRes) ?? []) as Purchase[];
+    return <PayLaterPage id={id} lender={u.lender} items={items} purchases={purchases} wallets={wallets} walletName={walletName} later={later} today={today} />;
+  }
 
   const paid = items.filter((i) => i.status === "paid");
   const left = items.filter((i) => i.status !== "paid").reduce((s, i) => s + i.amount_centavos, 0);
