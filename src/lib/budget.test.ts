@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { borrowingRoom, monthsOverCap, suggestedAllowance, utangCap } from "./budget.ts";
+import { borrowingRoom, groupByMonth, monthsOverCap, suggestedAllowance, utangCap } from "./budget.ts";
 import { addMonths, planInstallments } from "./schedule.ts";
 
 const s = { monthly_salary_centavos: 2000000, utang_cap_percent: 30, savings_percent: 10 }; // ₱20,000
@@ -21,6 +21,17 @@ test("months over cap and borrowing room", () => {
   assert.deepEqual(monthsOverCap(dues, 600000), [{ month: "2026-12", total: 700000 }]);
   assert.equal(borrowingRoom(s, dues, "2027-01"), 400000);
   assert.equal(borrowingRoom(s, dues, "2026-12"), 0);
+});
+
+test("dues are grouped by month, nearest first, across a year change", () => {
+  const groups = groupByMonth([
+    { date: "2027-02-10", amount: 112700 },
+    { date: "2027-01-15", amount: 190330 },
+    { date: "2026-12-27", amount: 148000 },
+    { date: "2027-01-10", amount: 12700 },
+  ]);
+  assert.deepEqual(groups.map((g) => [g.month, g.total]), [["2026-12", 148000], ["2027-01", 203030], ["2027-02", 112700]]);
+  assert.deepEqual(groups[1].dues.map((d) => d.date), ["2027-01-10", "2027-01-15"]);
 });
 
 test("schedule matches SQL create_utang", () => {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { availableCredit, paidBack } from "./credit.ts";
+import { availableCredit, paidBack, lendersOwed } from "./credit.ts";
 
 test("available credit per lender and totals", () => {
   const r = availableCredit(
@@ -24,4 +24,18 @@ test("paid back counts finished utang and never rounds up to 100%", () => {
   ];
   assert.deepEqual(paidBack(utangs), { total: 200000, paid: 199900, percent: 99 });
   assert.deepEqual(paidBack([]), { total: 0, paid: 0, percent: 0 });
+});
+
+test("a lender counts as owed until everything is paid", () => {
+  const owed = lendersOwed(
+    [
+      { lender_id: "partly", installments: [{ amount_centavos: 1, status: "paid" }, { amount_centavos: 1, status: "upcoming" }] },
+      { lender_id: "done", installments: [{ amount_centavos: 1, status: "paid" }] },
+    ],
+    [
+      { lender_id: "line", limit_centavos: 100, balance_centavos: 5 },
+      { lender_id: "empty-line", limit_centavos: 100, balance_centavos: 0 },
+    ],
+  );
+  assert.deepEqual([...owed], ["partly", "line"]);
 });

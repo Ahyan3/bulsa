@@ -30,6 +30,7 @@ export function ActionForm({
       const next = await action(prev, fd);
       if (next?.ok) {
         if (resetOnSuccess) ref.current?.reset();
+        ref.current?.closest<HTMLDialogElement>("dialog:not([data-stay])")?.close();
         const message = next.toast ?? success;
         if (message) toast(message);
       }

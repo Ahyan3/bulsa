@@ -32,18 +32,18 @@ export function WalletShortcuts({ choices }: { choices: WalletChoice[] }) {
     const type = form?.elements.namedItem("type");
     const balance = form?.elements.namedItem("balance");
     if (name instanceof HTMLInputElement) name.value = c.name;
-    if (type instanceof HTMLSelectElement) type.value = c.type;
+    if (type instanceof RadioNodeList) type.value = c.type;
     if (balance instanceof HTMLInputElement) {
       balance.focus();
       balance.select();
     }
   }
   return (
-    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+    <div role="group" aria-label="Banks and e-wallets" className="grid grid-cols-2 gap-2">
       {choices.map((c) => (
-        <button key={c.name} type="button" onClick={(e) => fill(e, c)} className={`${tile} press shrink-0 pr-3`}>
+        <button key={c.name} type="button" onClick={(e) => fill(e, c)} className={`${tile} press`}>
           <BrandLogo name={c.name} cash={c.type === "cash"} size="sm" />
-          {c.name}
+          <span className="min-w-0 flex-1 truncate">{c.name}</span>
         </button>
       ))}
     </div>

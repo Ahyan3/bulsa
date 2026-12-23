@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { formatPeso } from "@/lib/money";
 import { addDays, formatDate, manilaToday } from "@/lib/dates";
 import { Card } from "@/components/ui/card";
-import { Collapsible } from "@/components/collapsible";
+import { FormDialog } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { CashForm, TransferForm } from "@/components/cash-forms";
 import { EXPENSE_CATEGORIES, type Transaction, type Wallet } from "@/lib/types";
@@ -86,16 +86,16 @@ export default async function ActivityPage() {
         <Card className="text-sm text-muted-foreground"><Link href="/wallets" className="text-primary underline">Add a wallet</Link> first, then log spending here.</Card>
       ) : (
         <>
-          <Collapsible summary="Log spending">
+          <FormDialog label="Log spending">
             <CashForm wallets={wallets} type="expense" today={today} />
-          </Collapsible>
-          <Collapsible summary="Log income">
+          </FormDialog>
+          <FormDialog label="Log income">
             <CashForm wallets={wallets} type="income" today={today} />
-          </Collapsible>
+          </FormDialog>
           {wallets.length > 1 && (
-            <Collapsible summary="Transfer between wallets">
+            <FormDialog label="Transfer between wallets">
               <TransferForm wallets={wallets} />
-            </Collapsible>
+            </FormDialog>
           )}
         </>
       )}

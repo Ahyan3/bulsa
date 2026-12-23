@@ -4,7 +4,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { LogoPicker } from "@/components/logo-picker";
 import { ConfirmButton } from "@/components/confirm-button";
 import { SubmitButton } from "@/components/submit-button";
-import { Collapsible } from "@/components/collapsible";
+import { FormDialog } from "@/components/modal";
 import { Badge, Card, DueBadge, Progress } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { WalletPicker } from "@/components/cash-forms";
@@ -42,17 +42,21 @@ function StatementFields({ c }: { c?: CreditLine }) {
 export function CreditLines({
   lines,
   lenders,
+  owed,
   wallets,
   today,
 }: {
   lines: CreditLine[];
   lenders: Lender[];
+  /** Lenders with something unpaid. */
+  owed: Set<string>;
   wallets: Wallet[];
   today: string;
 }) {
   const lenderName = new Map(lenders.map((l) => [l.id, l.name]));
   const creditLenders = lenders.filter((l) => l.kind === "credit_line");
   const pickable = creditLenders.length ? creditLenders : lenders;
+  const used = new Set([...owed, ...lines.map((c) => c.lender_id)]);
   const totalOwed = lines.reduce((s, c) => s + c.balance_centavos, 0);
 
   return (
@@ -105,9 +109,8 @@ export function CreditLines({
                 <SubmitButton pendingText="…">Pay</SubmitButton>
               </ActionForm>
             )}
-            <details className="text-sm">
-              <summary className="-mb-2 flex min-h-9 cursor-pointer items-center text-sm font-medium text-primary">Update or delete</summary>
-              <ActionForm action={updateCreditLine} success="Statement saved" className="mt-3 grid grid-cols-2 gap-3">
+            <FormDialog label="Update or delete" title={c.name} variant="link">
+              <ActionForm action={updateCreditLine} success="Statement saved" className="grid grid-cols-2 gap-3">
                 <input type="hidden" name="id" value={c.id} />
                 <StatementFields c={c} />
                 <SubmitButton className="col-span-2" variant="outline">Save statement</SubmitButton>
@@ -116,18 +119,25 @@ export function CreditLines({
                 <input type="hidden" name="id" value={c.id} />
                 <ConfirmButton confirm="Tap again to delete">Delete credit line</ConfirmButton>
               </ActionForm>
-            </details>
+            </FormDialog>
           </Card>
         );
       })}
 
-      <Collapsible summary="Add credit line (GCredit, Maya Credit)">
+      <FormDialog label="Add credit line (GCredit, Maya Credit)">
         {lenders.length === 0 ? (
           <p className="text-sm text-muted-foreground">Add your lenders first, under Add utang.</p>
         ) : (
           <ActionForm action={addCreditLine} resetOnSuccess success="Credit line added" className="grid grid-cols-2 gap-3">
             <ImageAutofill kind="credit_line" />
-            <LogoPicker name="lender_id" label="Lender" options={pickable.map((l) => ({ value: l.id, label: l.name }))} className="col-span-2" />
+            <LogoPicker
+              name="lender_id"
+              label="Lender"
+              placeholder="Choose…"
+              options={pickable.map((l) => ({ value: l.id, label: l.name, hidden: used.has(l.id) }))}
+              hiddenLabel="Show lenders I already use"
+              className="col-span-2"
+            />
             <Label className="col-span-2">
               Name
               <Input name="name" maxLength={60} placeholder="Same as lender" />
@@ -136,7 +146,7 @@ export function CreditLines({
             <SubmitButton className="col-span-2">Add credit line</SubmitButton>
           </ActionForm>
         )}
-      </Collapsible>
+      </FormDialog>
     </section>
   );
 }

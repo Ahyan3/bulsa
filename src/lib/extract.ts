@@ -7,7 +7,7 @@ type Field = { description: string; type: "amount" | "date" | "text" | "integer"
 
 export const EXTRACT_FIELDS: Record<ExtractKind, Record<string, Field>> = {
   utang: {
-    lender: { type: "text", description: "Lender or app name, e.g. BillEase, GGives, TikTok PayLater, JuanHand" },
+    lender: { type: "text", description: "Lender or app name, e.g. BillEase, GGives, TikTok PayLater, TikTokLoan, SPayLater, JuanHand" },
     title: { type: "text", description: "Short name for what was bought or the loan, e.g. 'Earbuds order' or 'GLoan Dec'" },
     principal: { type: "amount", description: "Amount borrowed or item price before fees" },
     total: { type: "amount", description: "Total amount to repay including fees and interest" },

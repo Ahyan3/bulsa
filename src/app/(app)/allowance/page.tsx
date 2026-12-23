@@ -7,7 +7,7 @@ import { formatPeso } from "@/lib/money";
 import { formatDate, manilaToday, nextPayday, relativeDue } from "@/lib/dates";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
-import { Collapsible } from "@/components/collapsible";
+import { FormDialog } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import type { Allowance, Wallet } from "@/lib/types";
@@ -88,7 +88,7 @@ export default async function AllowancePage() {
         </Card>
       ))}
 
-      <Collapsible summary="Add allowance schedule" open={allowances.length === 0}>
+      <FormDialog label="Add allowance schedule">
         {wallets.length === 0 ? (
           <p className="text-sm text-muted-foreground"><Link href="/wallets" className="text-primary underline">Add a wallet</Link> first, so the allowance has somewhere to go.</p>
         ) : (
@@ -120,7 +120,7 @@ export default async function AllowancePage() {
             <SubmitButton className="col-span-2">Add schedule</SubmitButton>
           </ActionForm>
         )}
-      </Collapsible>
+      </FormDialog>
 
       <Card className="text-sm">
         {hasSalary ? (

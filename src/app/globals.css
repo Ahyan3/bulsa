@@ -70,8 +70,11 @@ body {
 .press { transition: scale 0.12s ease-out, background-color 0.15s, border-color 0.15s, color 0.15s; }
 .press:active { scale: 0.96; }
 
-.pop-in { animation: pop-in 0.14s ease-out; }
-@keyframes pop-in { from { opacity: 0; transform: translateY(-0.25rem); } }
+/* Dialogs slide up from the bottom. The page behind stays put. */
+.sheet { animation: sheet-in 0.2s ease-out; }
+.sheet::backdrop { background: rgb(0 0 0 / 0.5); }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(2rem); } }
+html:has(dialog[open]) { overflow: hidden; }
 
 /* Bars fill from the left. */
 .grow { transform-origin: left; animation: grow 0.5s ease-out backwards; }

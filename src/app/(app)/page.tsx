@@ -12,11 +12,11 @@ import { SubmitButton } from "@/components/submit-button";
 import { receiveAllowance } from "./actions";
 import { PayForm } from "@/components/pay-form";
 import type { Allowance, CreditLine, Wallet } from "@/lib/types";
-import { Collapsible } from "@/components/collapsible";
+import { FormDialog } from "@/components/modal";
 import { CashForm } from "@/components/cash-forms";
 import { ThemeQuickSwitch } from "@/components/theme-toggle";
 import { getSettings, payoutsPerMonth } from "@/lib/data";
-import { duesByMonth, suggestedAllowance, utangCap } from "@/lib/budget";
+import { duesByMonth, groupByMonth, monthLabel, suggestedAllowance, utangCap } from "@/lib/budget";
 import { availableCredit, paidBack, type LenderCredit } from "@/lib/credit";
 
 type DueRow = {
@@ -84,12 +84,13 @@ export default async function Dashboard() {
   const late =
     unpaid.filter((i) => i.due_date < today).length +
     creditLines.filter((c) => c.min_due_centavos > 0 && c.next_due_date < today).length;
-  // The next 5 installments and every credit line minimum, soonest first.
-  const nextDues = [
-    ...unpaid.slice(0, 5).map((i) => ({ date: i.due_date, installment: i, line: null })),
-    ...creditLines.filter((c) => c.min_due_centavos > 0).map((c) => ({ date: c.next_due_date, installment: null, line: c })),
-  ].sort((a, b) => a.date.localeCompare(b.date));
-  const hiddenDues = unpaid.length - Math.min(unpaid.length, 5);
+  // Every unpaid installment and credit line minimum, by month.
+  const dueMonths = groupByMonth([
+    ...unpaid.map((i) => ({ date: i.due_date, amount: i.amount_centavos, installment: i, line: null })),
+    ...creditLines
+      .filter((c) => c.min_due_centavos > 0)
+      .map((c) => ({ date: c.next_due_date, amount: c.min_due_centavos, installment: null, line: c })),
+  ]);
 
   const month = today.slice(0, 7);
   const cap = utangCap(settings);
@@ -249,9 +250,9 @@ export default async function Dashboard() {
       )}
 
       {wallets.length > 0 && (
-        <Collapsible summary="Log spending">
+        <FormDialog label="Log spending">
           <CashForm wallets={wallets} type="expense" today={today} />
-        </Collapsible>
+        </FormDialog>
       )}
 
       <section className="grid gap-2">
@@ -259,37 +260,49 @@ export default async function Dashboard() {
           <h2 className="font-semibold">Next dues</h2>
           <Link href="/utang" className="-my-2 py-2 text-sm font-medium text-primary">All utang</Link>
         </div>
-        {nextDues.length === 0 && <Card className="text-sm text-muted-foreground">Nothing due. Nice.</Card>}
-        {nextDues.map(({ installment: i, line: c }) =>
-          i ? (
-            <Card key={i.id} className="grid gap-3">
-              <Link href={`/utang/${i.utang?.id}`}>
-                <DueLines
-                  title={i.utang?.title ?? "Utang"}
-                  lender={i.utang?.lender?.name ?? i.utang?.title ?? "Utang"}
-                  detail={`${i.seq}/${i.utang?.installment_count} · ${i.utang?.lender?.name ?? ""}`}
-                  amount={i.amount_centavos}
-                  date={i.due_date}
-                  today={today}
-                />
-              </Link>
-              {wallets.length > 0 && (
-                <PayForm id={i.id} amount={i.amount_centavos} title={i.utang?.title ?? "utang"} wallets={wallets} />
+        {dueMonths.length === 0 && <Card className="text-sm text-muted-foreground">Nothing due. Nice.</Card>}
+        {dueMonths.map(({ month: m, total, dues }, n) => (
+          // The two nearest months start open. Later ones show their total and open with a tap.
+          <details key={m} open={n < 2} className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm">
+              <span className="flex items-center gap-2">
+                <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                  <path d="m9 6 6 6-6 6" />
+                </svg>
+                <span className="font-semibold">{monthLabel(m)}</span>
+                <span className="text-muted-foreground">{plural(dues.length, "payment")}</span>
+              </span>
+              <span className="font-semibold tabular">{formatPeso(total)}</span>
+            </summary>
+            <div className="grid gap-2 pb-2">
+              {dues.map(({ installment: i, line: c }) =>
+                i ? (
+                  <Card key={i.id} className="grid gap-3">
+                    <Link href={`/utang/${i.utang?.id}`}>
+                      <DueLines
+                        title={i.utang?.title ?? "Utang"}
+                        lender={i.utang?.lender?.name ?? i.utang?.title ?? "Utang"}
+                        detail={`${i.seq}/${i.utang?.installment_count} · ${i.utang?.lender?.name ?? ""}`}
+                        amount={i.amount_centavos}
+                        date={i.due_date}
+                        today={today}
+                      />
+                    </Link>
+                    {wallets.length > 0 && (
+                      <PayForm id={i.id} amount={i.amount_centavos} title={i.utang?.title ?? "utang"} wallets={wallets} />
+                    )}
+                  </Card>
+                ) : c ? (
+                  <Link key={c.id} href="/utang#credit-lines">
+                    <Card>
+                      <DueLines title={c.name} lender={c.lender?.name ?? c.name} detail="Minimum due" amount={c.min_due_centavos} date={c.next_due_date} today={today} />
+                    </Card>
+                  </Link>
+                ) : null,
               )}
-            </Card>
-          ) : c ? (
-            <Link key={c.id} href="/utang#credit-lines">
-              <Card>
-                <DueLines title={c.name} lender={c.lender?.name ?? c.name} detail="Minimum due" amount={c.min_due_centavos} date={c.next_due_date} today={today} />
-              </Card>
-            </Link>
-          ) : null,
-        )}
-        {hiddenDues > 0 && (
-          <Link href="/utang" className="py-2 text-center text-sm text-muted-foreground">
-            {plural(hiddenDues, "more payment")} after these
-          </Link>
-        )}
+            </div>
+          </details>
+        ))}
       </section>
 
       <section className="grid gap-2">

@@ -7,7 +7,7 @@ import { addDays, formatDate, manilaToday, relativeDue } from "@/lib/dates";
 import { Badge, Card, Steps } from "@/components/ui/card";
 import { BrandLogo } from "@/components/brand-logo";
 import { Input } from "@/components/ui/input";
-import { Collapsible } from "@/components/collapsible";
+import { FormDialog } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
 import { PayForm } from "@/components/pay-form";
@@ -130,15 +130,15 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
         ))}
       </section>
 
-      <Collapsible summary="Rename">
+      <FormDialog label="Rename">
         <ActionForm action={renameUtang} success="Renamed" className="flex gap-2">
           <input type="hidden" name="id" value={u.id} />
           <Input name="title" defaultValue={u.title} aria-label="Name" required maxLength={100} />
           <SubmitButton variant="outline">Save</SubmitButton>
         </ActionForm>
-      </Collapsible>
+      </FormDialog>
 
-      <Collapsible summary="Delete this utang">
+      <FormDialog label="Delete this utang">
         <ActionForm action={deleteUtang} className="grid gap-2">
           <input type="hidden" name="id" value={u.id} />
           <p className="text-sm text-muted-foreground">
@@ -146,7 +146,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
           </p>
           <ConfirmButton confirm="Tap again to delete for good" className="min-h-11 justify-center border border-border text-destructive">Delete utang</ConfirmButton>
         </ActionForm>
-      </Collapsible>
+      </FormDialog>
     </div>
   );
 }

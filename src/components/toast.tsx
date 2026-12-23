@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { ToastMessage } from "@/lib/types";
 
 // Kept outside the forms: a form often disappears once it saves (a paid due leaves the list).
@@ -53,8 +53,22 @@ export function Toaster() {
     () => current,
     () => null,
   );
+  const ref = useRef<HTMLDivElement>(null);
+  // As a popover it sits above any open dialog. Reopening it puts it on top again.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el?.showPopover) return;
+    if (el.matches(":popover-open")) el.hidePopover();
+    if (t) el.showPopover();
+  }, [t]);
+
   return (
-    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-20 z-20 flex justify-center px-4">
+    <div
+      ref={ref}
+      popover="manual"
+      role="status"
+      className="pointer-events-none fixed inset-x-0 bottom-20 top-auto z-20 m-0 w-full justify-center overflow-visible border-0 bg-transparent px-4 py-0 open:flex"
+    >
       {t?.party && <Confetti key={`c${t.id}`} />}
       {t && (
         <div key={t.id} className="toast-in relative flex max-w-sm items-center gap-3 rounded-2xl bg-foreground px-4 py-3 text-sm text-background shadow-lg">

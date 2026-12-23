@@ -1,6 +1,7 @@
 # Where these logos come from
 
 Official app icons from each brand's Google Play listing (Philippines), saved 23 Dec 2026 and resized to 144×144. Nothing is redrawn.
+Products inside an app use that app's icon: GCash for GLoan, GGives and GCredit, Shopee for SPayLater, TikTok for TikTok Shop PayLater and TikTokLoan.
 The logos belong to their owners and are used here only to tell accounts apart.
 
 GoTyme, MariBank, JuanHand and Lazada were showing seasonal icons on that date. Replace them when the brands switch back.

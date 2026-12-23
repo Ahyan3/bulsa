@@ -21,7 +21,7 @@ export const BRANDS: Brand[] = [
   { slug: "securitybank", name: "Security Bank", wallet: "bank", match: /\bsecurity ?bank\b/ },
   { slug: "tonik", name: "Tonik", wallet: "bank", match: /\btonik\b/ },
   { slug: "cimb", name: "CIMB", wallet: "bank", match: /\bcimb\b/ },
-  { slug: "tiktok", name: "TikTok Shop PayLater", match: /\btik ?tok\b/ },
+  { slug: "tiktok", name: "TikTok Shop PayLater", match: /\btik ?tok( ?(shop|loan|pay ?later))?\b/ },
   { slug: "juanhand", name: "JuanHand", match: /\bjuan ?hand\b/ },
   { slug: "billease", name: "BillEase", match: /\bbill ?ease\b/ },
   { slug: "mrcash", name: "Mr. Cash", match: /\bmr ?cash\b/ },
