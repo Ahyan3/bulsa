@@ -1,8 +1,8 @@
 // Keeps a read-only copy of the main screens, so Bulsa opens without internet.
 // Online, every screen still comes from the network. Copies are only a fallback, and each one is marked
 // data-offline="saved" so the page says when its numbers are from.
-const PAGES = "bulsa-pages-v1";
-const FILES = "bulsa-files-v1";
+const PAGES = "bulsa-pages-v2";
+const FILES = "bulsa-files-v2";
 const MAIN = ["/", "/wallets", "/utang", "/bills", "/activity", "/allowance", "/profile"];
 const PAGE = /^\/(?:utang(?:\/[\w-]+)?|bills|wallets|activity|allowance|profile)?$/;
 const FRESH_MS = 5 * 60 * 1000;

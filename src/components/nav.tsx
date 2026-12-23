@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Logo } from "@/components/logo";
 import { ThemeQuickSwitch } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
 
@@ -27,10 +28,8 @@ export function Nav() {
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:right-auto lg:top-0 lg:flex lg:w-60 lg:flex-col lg:overflow-y-auto lg:border-r lg:border-t-0 lg:bg-card lg:p-3"
     >
-      <Link href="/" className="mb-5 mt-3 hidden items-center gap-2.5 px-3 text-xl font-bold tracking-tight lg:flex">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/icon.svg" alt="" width={32} height={32} />
-        Bulsa
+      <Link href="/" className="mb-5 mt-3 hidden self-start px-3 lg:block">
+        <Logo className="h-9" />
       </Link>
       <ul className="mx-auto grid max-w-lg grid-cols-6 lg:mx-0 lg:max-w-none lg:grid-cols-1 lg:gap-1">
         {items.map((it) => {
