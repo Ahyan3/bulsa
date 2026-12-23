@@ -30,3 +30,8 @@ test("every table is in the download", () => {
   const tables = [...sql.matchAll(/create table (?:if not exists )?public\.(\w+)/g)].map((m) => m[1]);
   assert.deepEqual(new Set(tables.filter((t) => t !== "saved_requests")), new Set(EXPORT_TABLES));
 });
+
+test("the import script knows the same tables, in the same order", () => {
+  const list = /v_tables constant text\[\] := array\[([^\]]+)\]/.exec(read("supabase/migrations/20261224010000_import_data.sql"))![1];
+  assert.deepEqual([...list.matchAll(/'(\w+)'/g)].map((m) => m[1]), [...EXPORT_TABLES]);
+});
