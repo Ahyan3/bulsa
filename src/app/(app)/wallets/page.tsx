@@ -16,6 +16,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { WALLET_TYPE_LABEL } from "@/lib/types";
 import { WalletDashboard, type DashWallet } from "@/components/wallet-dashboard";
 import { ACTIVITY_COLUMNS, type ActivityRow } from "@/lib/activity";
+import { getPayLater } from "@/lib/data";
 import { addDays, manilaToday, now } from "@/lib/dates";
 import { addUsualWallets, addWallet, setWalletArchived } from "../actions";
 
@@ -28,7 +29,7 @@ const WALLET_TYPES = Object.entries(WALLET_TYPE_LABEL).map(([value, label]) => (
 export default async function WalletsPage() {
   const supabase = await createClient();
   const today = manilaToday();
-  const [walletRes, activityRes] = await Promise.all([
+  const [walletRes, activityRes, later] = await Promise.all([
     supabase.from("wallets").select("id,name,type,balance_centavos,archived,created_at").order("archived").order("created_at"),
     supabase
       .from("transactions")
@@ -37,6 +38,7 @@ export default async function WalletsPage() {
       .order("occurred_on", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(MAX_ROWS),
+    getPayLater(supabase, today),
   ]);
   const wallets = (must(walletRes) ?? []) as DashWallet[];
   const rows = (must(activityRes) ?? []) as unknown as ActivityRow[];
@@ -67,7 +69,7 @@ export default async function WalletsPage() {
         </Card>
       )}
 
-      {active.length > 0 && <WalletDashboard wallets={active} hidden={archived} rows={rows} today={today} since={since} />}
+      {active.length > 0 && <WalletDashboard wallets={active} hidden={archived} rows={rows} today={today} since={since} later={later} />}
 
       <PageActions>
       <FormDialog label="Add a wallet" primary>

@@ -1,43 +1,15 @@
 import { ActionForm } from "@/components/action-form";
 import { ImageAutofill } from "@/components/image-autofill";
-import { LogoPicker } from "@/components/logo-picker";
+import { PaidFrom } from "@/components/paid-from";
 import { SubmitButton } from "@/components/submit-button";
 import { Input, Label } from "@/components/ui/input";
-import { formatPeso } from "@/lib/money";
+import { WalletPicker } from "@/components/wallet-picker";
+import type { PayLater } from "@/lib/paylater";
 import { EXPENSE_CATEGORIES, type Wallet } from "@/lib/types";
 import { recordCash, transfer } from "@/app/(app)/actions";
 
-/**
- * Wallets with their logo and balance. `need`: marks the ones that can't cover this amount.
- * `none`: adds a last option, value "none", for money that didn't come from a wallet here.
- */
-export function WalletPicker({
-  wallets,
-  name = "wallet_id",
-  need = 0,
-  none,
-  ...props
-}: { wallets: Wallet[]; name?: string; need?: number; none?: string } & Omit<React.ComponentProps<typeof LogoPicker>, "name" | "options">) {
-  return (
-    <LogoPicker
-      {...props}
-      name={name}
-      options={[
-        ...wallets.map((w) => ({
-          value: w.id,
-          label: w.name,
-          detail: formatPeso(w.balance_centavos),
-          cash: w.type === "cash",
-          short: w.balance_centavos < need,
-        })),
-        ...(none ? [{ value: "none", label: none, blank: true }] : []),
-      ]}
-    />
-  );
-}
-
-/** Log money spent or received. Changes the wallet balance. */
-export function CashForm({ wallets, type = "expense", today, walletId }: { wallets: Wallet[]; type?: "expense" | "income"; today: string; walletId?: string }) {
+/** Log money spent or received. Changes the wallet balance, or adds an utang when paid with one of `later`. */
+export function CashForm({ wallets, type = "expense", today, walletId, later }: { wallets: Wallet[]; type?: "expense" | "income"; today: string; walletId?: string; later?: PayLater }) {
   return (
     <ActionForm action={recordCash} resetOnSuccess success={type === "expense" ? "Spending logged" : "Income logged"} className="grid grid-cols-2 gap-3">
       <input type="hidden" name="type" value={type} />
@@ -68,7 +40,11 @@ export function CashForm({ wallets, type = "expense", today, walletId }: { walle
           <Input name="category" placeholder="Gift, sideline" />
         </Label>
       )}
-      <WalletPicker wallets={wallets} label={type === "expense" ? "Paid from" : "Into"} defaultValue={walletId} className="col-span-2" />
+      {type === "expense" && later?.lenders.length ? (
+        <PaidFrom wallets={wallets} later={later} today={today} walletId={walletId} className="col-span-2" />
+      ) : (
+        <WalletPicker wallets={wallets} label={type === "expense" ? "Paid from" : "Into"} defaultValue={walletId} className="col-span-2" />
+      )}
       <details className="col-span-2">
         <summary className="flex min-h-9 cursor-pointer items-center text-sm font-medium text-primary">Date and note</summary>
         <div className="mt-2 grid grid-cols-2 gap-3">

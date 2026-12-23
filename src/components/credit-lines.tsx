@@ -7,7 +7,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { FormDialog } from "@/components/modal";
 import { Badge, Card, DueBadge, Progress } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
-import { WalletPicker } from "@/components/cash-forms";
+import { WalletPicker } from "@/components/wallet-picker";
 import { centavosToInput, formatPeso } from "@/lib/money";
 import type { CreditLine, Lender, Wallet } from "@/lib/types";
 import { addCreditLine, deleteCreditLine, payCreditLine, updateCreditLine } from "@/app/(app)/actions";

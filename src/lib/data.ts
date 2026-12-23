@@ -1,6 +1,8 @@
 import type { createClient } from "@/lib/supabase/server";
 import { must } from "@/lib/errors";
 import type { BudgetSettings, Due } from "@/lib/budget";
+import type { LenderCredit } from "@/lib/credit";
+import { payLaterOptions, type PayLater } from "@/lib/paylater";
 import type { Bill } from "@/lib/types";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
@@ -54,4 +56,25 @@ export async function getActiveBills(supabase: Client): Promise<Bill[]> {
 /** How many allowance payouts land in a month, from all schedules (15 & 30 = 2). */
 export function payoutsPerMonth(schedules: { schedule_days: number[] }[]) {
   return schedules.reduce((n, a) => n + a.schedule_days.length, 0);
+}
+
+/** SPayLater and TikTok PayLater as ways to pay, with their credit left and what each month already owes. */
+export async function getPayLater(supabase: Client, today: string): Promise<PayLater> {
+  const [lenders, utangs, lines, dues, bills, settings] = await Promise.all([
+    supabase.from("lenders").select("id,name,kind,credit_limit_centavos"),
+    supabase.from("utangs").select("lender_id,installments(amount_centavos,status,due_date)"),
+    supabase.from("credit_lines").select("lender_id,limit_centavos,balance_centavos").eq("archived", false),
+    getUpcomingDues(supabase),
+    getActiveBills(supabase),
+    getSettings(supabase),
+  ]);
+  return payLaterOptions({
+    lenders: (must(lenders) ?? []) as LenderCredit[],
+    utangs: must(utangs) ?? [],
+    lines: must(lines) ?? [],
+    dues,
+    bills,
+    salary: settings.monthly_salary_centavos,
+    today,
+  });
 }

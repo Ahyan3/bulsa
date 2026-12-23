@@ -146,7 +146,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
         <ActionForm action={deleteUtang} className="grid gap-2">
           <input type="hidden" name="id" value={u.id} />
           <p className="text-sm text-muted-foreground">
-            Removes it and its installments. Wallet balances from past payments stay as they are; undo payments first if you want them back.
+            Removes it and its installments. Wallet balances from past payments stay as they are; undo payments first if you want them back. If it came from spending you logged and nothing is paid yet, that spending is removed too.
           </p>
           <ConfirmButton confirm="Tap again to delete for good" className="min-h-11 justify-center border border-border text-destructive">Delete utang</ConfirmButton>
         </ActionForm>

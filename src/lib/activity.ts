@@ -39,7 +39,9 @@ export function activityText(t: ActivityRow, wallets: Map<string, Wallet>): { la
           ? (t.note ?? "Allowance")
           : t.category || (t.type === "income" ? "Income" : "Spending");
   const details = [
-    t.type !== "transfer" && (name(t.wallet_id) ?? (isBill ? "Not from a wallet" : "Deleted wallet")),
+    // Spending on a pay-later app has the utang it became instead of a wallet.
+    t.type !== "transfer" &&
+      (name(t.wallet_id) ?? (t.type === "expense" ? t.installment?.utang?.lender?.name : null) ?? (isBill ? "Not from a wallet" : "Deleted wallet or lender")),
     t.type === "payment" && (isBill ? "Bill" : "Utang payment"),
     t.category === "allowance" ? "Allowance" : !isBill && t.note,
   ].filter((d) => d && d !== label);

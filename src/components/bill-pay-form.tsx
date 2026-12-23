@@ -1,6 +1,6 @@
 import { payBill } from "@/app/(app)/actions";
 import { ActionForm } from "@/components/action-form";
-import { WalletPicker } from "@/components/cash-forms";
+import { WalletPicker } from "@/components/wallet-picker";
 import { SubmitButton } from "@/components/submit-button";
 import { Input } from "@/components/ui/input";
 import { centavosToInput } from "@/lib/money";

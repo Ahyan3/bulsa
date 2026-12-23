@@ -26,6 +26,7 @@ export function LogoPicker({
   placeholder,
   hiddenLabel,
   className,
+  onPick,
 }: {
   name: string;
   label: string;
@@ -37,6 +38,8 @@ export function LogoPicker({
   /** Button text that brings back options marked `hidden`, for the times one is still needed. */
   hiddenLabel?: string;
   className?: string;
+  /** Told about every change, a form reset included. */
+  onPick?: (value: string) => void;
 }) {
   const id = useId();
   const start = defaultValue ?? (placeholder ? "" : (options[0]?.value ?? ""));
@@ -44,6 +47,10 @@ export function LogoPicker({
   const [open, setOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const select = useRef<HTMLSelectElement>(null);
+  const onPickRef = useRef(onPick);
+  useEffect(() => {
+    onPickRef.current = onPick;
+  });
   const picked = options.find((o) => o.value === value) ?? (placeholder ? undefined : options[0]);
 
   // The picked one always shows, even if Fill from screenshot chose a hidden one.
@@ -57,6 +64,7 @@ export function LogoPicker({
       setTimeout(() => {
         if (select.current) select.current.value = start;
         setValue(start);
+        onPickRef.current?.(start);
         setOpen(false);
         setShowAll(false);
       }, 0);
@@ -66,6 +74,7 @@ export function LogoPicker({
 
   function pick(v: string) {
     setValue(v);
+    onPick?.(v);
     setOpen(false);
   }
 
@@ -76,7 +85,10 @@ export function LogoPicker({
         ref={select}
         name={name}
         value={picked?.value ?? ""}
-        onChange={(e) => setValue(e.target.value)}
+        onChange={(e) => {
+          setValue(e.target.value);
+          onPick?.(e.target.value);
+        }}
         required
         tabIndex={-1}
         aria-hidden

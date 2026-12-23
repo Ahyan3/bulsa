@@ -5,6 +5,7 @@ import { ACTIVITY_COLUMNS, activityText, type ActivityRow } from "@/lib/activity
 import { must } from "@/lib/errors";
 import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
+import { getPayLater } from "@/lib/data";
 import { formatPeso } from "@/lib/money";
 import { addDays, formatDate, manilaToday, now } from "@/lib/dates";
 import { Card } from "@/components/ui/card";
@@ -22,7 +23,7 @@ export default async function ActivityPage() {
   const supabase = await createClient();
   const today = manilaToday();
   const monthStart = `${today.slice(0, 7)}-01`;
-  const [txRes, walletRes, monthRes] = await Promise.all([
+  const [txRes, walletRes, monthRes, later] = await Promise.all([
     supabase
       .from("transactions")
       .select(ACTIVITY_COLUMNS)
@@ -31,6 +32,7 @@ export default async function ActivityPage() {
       .limit(PAGE),
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").order("created_at"),
     supabase.from("transactions").select("type,amount_centavos,category").gte("occurred_on", monthStart).in("type", ["expense", "income", "payment"]),
+    getPayLater(supabase, today),
   ]);
   const txs = (must(txRes) ?? []) as unknown as ActivityRow[];
   const allWallets = (must(walletRes) ?? []) as Wallet[];
@@ -74,7 +76,7 @@ export default async function ActivityPage() {
       ) : (
         <PageActions>
           <FormDialog label="Log spending" primary>
-            <CashForm wallets={wallets} type="expense" today={today} />
+            <CashForm wallets={wallets} type="expense" today={today} later={later} />
           </FormDialog>
           <FormDialog label="Log income">
             <CashForm wallets={wallets} type="income" today={today} />
@@ -97,7 +99,7 @@ export default async function ActivityPage() {
               <div key={t.id} className="px-4">
                 <ActivityLine t={t} wallets={walletById}>
                   {t.type !== "payment" && (
-                    <ActionForm action={deleteTransaction} success="Deleted. Balance put back.">
+                    <ActionForm action={deleteTransaction} success={t.installment_id ? "Deleted, and taken off your utang." : "Deleted. Balance put back."}>
                       <input type="hidden" name="id" value={t.id} />
                       <ConfirmButton confirm="Delete?" aria-label={`Delete ${activityText(t, walletById).label}`} className="-mr-2 min-w-9 justify-center">
                         ✕
