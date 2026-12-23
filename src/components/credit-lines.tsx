@@ -5,11 +5,14 @@ import { LogoPicker } from "@/components/logo-picker";
 import { ConfirmButton } from "@/components/confirm-button";
 import { SubmitButton } from "@/components/submit-button";
 import { FormDialog } from "@/components/modal";
-import { Badge, Card, DueBadge, Progress } from "@/components/ui/card";
+import { DeleteForm } from "@/components/delete-form";
+import { SwipeCard } from "@/components/swipe-card";
+import { Badge, CARD, Card, DueBadge, Progress } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { WalletPicker } from "@/components/wallet-picker";
 import { centavosToInput, formatPeso } from "@/lib/money";
 import type { CreditLine, Lender, Wallet } from "@/lib/types";
+import { TAP_TOP } from "@/lib/utils";
 import { addCreditLine, deleteCreditLine, payCreditLine, updateCreditLine } from "@/app/(app)/actions";
 
 function StatementFields({ c }: { c?: CreditLine }) {
@@ -36,6 +39,28 @@ function StatementFields({ c }: { c?: CreditLine }) {
         <Input name="next_due_date" type="date" required defaultValue={c?.next_due_date} />
       </Label>
     </>
+  );
+}
+
+function StatementForm({ c }: { c: CreditLine }) {
+  return (
+    <ActionForm action={updateCreditLine} success="Statement saved" className="grid grid-cols-2 gap-3">
+      <input type="hidden" name="id" value={c.id} />
+      <StatementFields c={c} />
+      <SubmitButton className="col-span-2" variant="outline">Save statement</SubmitButton>
+    </ActionForm>
+  );
+}
+
+/** `amount`: what the field starts with. */
+function PayLineForm({ c, wallets, amount }: { c: CreditLine; wallets: Wallet[]; amount: number }) {
+  return (
+    <ActionForm action={payCreditLine} success={`${c.name} payment saved`} className="relative flex flex-wrap gap-2">
+      <input type="hidden" name="id" value={c.id} />
+      <Input name="amount" inputMode="decimal" aria-label="Amount to pay" defaultValue={centavosToInput(amount)} className="w-28 shrink-0 tabular" key={amount} />
+      <WalletPicker wallets={wallets} label="Pay from" hideLabel need={amount} className="contents" />
+      <SubmitButton pendingText="…">Pay</SubmitButton>
+    </ActionForm>
   );
 }
 
@@ -69,7 +94,30 @@ export function CreditLines({
       {lines.map((c) => {
         const used = c.limit_centavos > 0 ? (c.balance_centavos / c.limit_centavos) * 100 : 0;
         return (
-          <Card key={c.id} className="grid gap-3">
+          <SwipeCard
+            key={c.id}
+            name={c.name}
+            className={CARD}
+            start={[
+              { label: "Edit", icon: "edit", title: `Update ${c.name}`, body: <StatementForm c={c} /> },
+              {
+                label: "Delete",
+                icon: "delete",
+                title: `Delete ${c.name}?`,
+                body: (
+                  <DeleteForm action={deleteCreditLine} id={c.id} success="Credit line deleted" button="Delete credit line">
+                    Its {formatPeso(c.balance_centavos)} balance leaves your utang. Past payments stay in Activity.
+                  </DeleteForm>
+                ),
+              },
+            ]}
+            end={
+              wallets.length > 0 && c.balance_centavos > 0
+                ? [{ label: "Pay all", icon: "pay", title: `Pay all of ${c.name}`, body: <PayLineForm c={c} wallets={wallets} amount={c.balance_centavos} /> }]
+                : []
+            }
+          >
+          <Card className="grid gap-3">
             <div className="flex items-start gap-3">
               <BrandLogo name={lenderName.get(c.lender_id) ?? c.name} />
               <div className="min-w-0 flex-1">
@@ -95,32 +143,17 @@ export function CreditLines({
               )}
             </div>
             {wallets.length > 0 && c.balance_centavos > 0 && (
-              <ActionForm action={payCreditLine} success={`${c.name} payment saved`} className="relative flex flex-wrap gap-2">
-                <input type="hidden" name="id" value={c.id} />
-                <Input
-                  name="amount"
-                  inputMode="decimal"
-                  aria-label="Amount to pay"
-                  defaultValue={centavosToInput(c.min_due_centavos || c.balance_centavos)}
-                  className="w-28 shrink-0 tabular"
-                  key={`${c.min_due_centavos}-${c.balance_centavos}`}
-                />
-                <WalletPicker wallets={wallets} label="Pay from" hideLabel need={c.min_due_centavos} className="contents" />
-                <SubmitButton pendingText="…">Pay</SubmitButton>
-              </ActionForm>
+              <PayLineForm c={c} wallets={wallets} amount={c.min_due_centavos || c.balance_centavos} />
             )}
-            <FormDialog label="Update or delete" title={c.name} variant="link">
-              <ActionForm action={updateCreditLine} success="Statement saved" className="grid grid-cols-2 gap-3">
-                <input type="hidden" name="id" value={c.id} />
-                <StatementFields c={c} />
-                <SubmitButton className="col-span-2" variant="outline">Save statement</SubmitButton>
-              </ActionForm>
+            <FormDialog label="Update or delete" title={c.name} variant="link" className={TAP_TOP}>
+              <StatementForm c={c} />
               <ActionForm action={deleteCreditLine} success="Credit line deleted" className="mt-2">
                 <input type="hidden" name="id" value={c.id} />
                 <ConfirmButton confirm="Tap again to delete">Delete credit line</ConfirmButton>
               </ActionForm>
             </FormDialog>
           </Card>
+          </SwipeCard>
         );
       })}
 

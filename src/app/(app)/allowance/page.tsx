@@ -5,21 +5,76 @@ import { WalletPicker } from "@/components/wallet-picker";
 import { must } from "@/lib/errors";
 import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
-import { formatPeso } from "@/lib/money";
+import { centavosToInput, formatPeso } from "@/lib/money";
 import { formatDate, manilaToday, now, nextPayday } from "@/lib/dates";
-import { Badge, Card } from "@/components/ui/card";
+import { DeleteForm } from "@/components/delete-form";
+import { SwipeCard } from "@/components/swipe-card";
+import { Badge, CARD, Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { FormDialog, PageActions } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import type { Allowance, Wallet } from "@/lib/types";
-import { addAllowance, deleteAllowance, receiveAllowance, setAllowanceAuto } from "../actions";
+import { addAllowance, deleteAllowance, receiveAllowance, setAllowanceAuto, skipAllowance, updateAllowance } from "../actions";
 import Link from "next/link";
+import { TAP_TOP } from "@/lib/utils";
 import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
 import { billsInMonth } from "@/lib/bills";
 import { duesByMonth, suggestedAllowance } from "@/lib/budget";
 
 export const metadata = { title: "Allowance" };
+
+type Schedule = Allowance & { auto_amount: boolean };
+type FieldProps = { wallets: Wallet[]; today: string; hasSalary: boolean; perPayout: number };
+
+function AllowanceFields({ a, wallets, today, hasSalary, perPayout }: FieldProps & { a?: Schedule }) {
+  return (
+    <>
+      <Label className="col-span-2">
+        Name
+        <Input name="name" defaultValue={a?.name ?? "Allowance"} />
+      </Label>
+      <Label className="col-span-2">
+        Amount (₱)
+        <Input name="amount" inputMode="decimal" required defaultValue={a && centavosToInput(a.amount_centavos)} placeholder="2,500.00" className="tabular" />
+      </Label>
+      {/* A schedule into a hidden wallet has nothing picked, so saving can't move it without asking. */}
+      <WalletPicker
+        wallets={wallets}
+        label="Goes into"
+        defaultValue={wallets.find((w) => w.id === a?.wallet_id)?.id}
+        placeholder={a && !wallets.some((w) => w.id === a.wallet_id) ? "Choose…" : undefined}
+        className="col-span-2"
+      />
+      <Label>
+        Days of month
+        <Input name="days" defaultValue={a?.schedule_days.join(", ") ?? "15, 30"} required />
+      </Label>
+      <Label>
+        Next date
+        <Input name="next_date" type="date" required defaultValue={a?.next_date ?? nextPayday(today, [15, 30])} />
+      </Label>
+      <p className="col-span-2 text-xs text-muted-foreground">Day 30 or 31 moves to the last day in short months.</p>
+      {hasSalary && (
+        <label className="col-span-2 flex items-center gap-2 text-sm">
+          <input type="hidden" name="has_auto" value="1" />
+          <input type="checkbox" name="auto_amount" defaultChecked={a?.auto_amount ?? true} className="h-5 w-5 shrink-0 accent-[var(--primary)]" />
+          Adjust to my salary each payout (now {formatPeso(perPayout)})
+        </label>
+      )}
+    </>
+  );
+}
+
+function EditAllowance({ a, ...props }: FieldProps & { a: Schedule }) {
+  return (
+    <ActionForm action={updateAllowance} success="Schedule saved" className="grid grid-cols-2 gap-3">
+      <input type="hidden" name="id" value={a.id} />
+      <AllowanceFields key={`${a.next_date}-${a.amount_centavos}-${a.auto_amount}`} a={a} {...props} />
+      <SubmitButton className="col-span-2">Save</SubmitButton>
+    </ActionForm>
+  );
+}
 
 export default async function AllowancePage() {
   const supabase = await createClient();
@@ -31,7 +86,7 @@ export default async function AllowancePage() {
     getUpcomingDues(supabase),
     getActiveBills(supabase),
   ]);
-  const allowances = (must(allowRes) ?? []) as (Allowance & { auto_amount: boolean })[];
+  const allowances = (must(allowRes) ?? []) as Schedule[];
   const wallets = (must(walletRes) ?? []) as Wallet[];
   const walletName = new Map(wallets.map((w) => [w.id, w.name]));
   const walletById = new Map(wallets.map((w) => [w.id, w]));
@@ -39,6 +94,7 @@ export default async function AllowancePage() {
   const month = today.slice(0, 7);
   const monthDues = (duesByMonth(dues).get(month) ?? 0) + billsInMonth(bills, month);
   const { perPayout } = suggestedAllowance(settings, monthDues, payoutsPerMonth(allowances) || 2);
+  const fieldProps = { wallets, today, hasSalary, perPayout };
 
   return (
     <div className="relative grid gap-4 lg:grid-cols-[repeat(auto-fill,minmax(24rem,1fr))] lg:items-start">
@@ -49,7 +105,42 @@ export default async function AllowancePage() {
       </header>
 
       {allowances.map((a) => (
-        <Card key={a.id} className="grid gap-3">
+        <SwipeCard
+          key={a.id}
+          name={a.name}
+          className={CARD}
+          start={[
+            { label: "Edit", icon: "edit", title: `Edit ${a.name}`, body: <EditAllowance a={a} {...fieldProps} /> },
+            {
+              label: "Delete",
+              icon: "delete",
+              title: `Delete ${a.name}?`,
+              body: (
+                <DeleteForm action={deleteAllowance} id={a.id} success="Schedule removed" button="Delete schedule">
+                  Only the schedule goes. Money you already received stays in your wallet.
+                </DeleteForm>
+              ),
+            },
+          ]}
+          end={[
+            {
+              label: "Skip",
+              icon: "skip",
+              title: "Skip this one?",
+              body: (
+                <ActionForm action={skipAllowance} className="grid gap-4">
+                  <input type="hidden" name="id" value={a.id} />
+                  <input type="hidden" name="next_date" value={a.next_date} />
+                  <p className="text-sm text-muted-foreground">
+                    For when {formatDate(a.next_date)} didn&apos;t come. Nothing is added to your wallet, and the next one is {formatDate(nextPayday(a.next_date, a.schedule_days), true)}.
+                  </p>
+                  <SubmitButton pendingText="Skipping…">Skip {formatDate(a.next_date)}</SubmitButton>
+                </ActionForm>
+              ),
+            },
+          ]}
+        >
+        <Card className="grid gap-3">
           <div className="flex items-start gap-3">
             {walletById.has(a.wallet_id) && (
               <BrandLogo name={walletById.get(a.wallet_id)!.name} cash={walletById.get(a.wallet_id)!.type === "cash"} />
@@ -76,22 +167,29 @@ export default async function AllowancePage() {
               <SubmitButton pendingText="Adding…">Received</SubmitButton>
             </ActionForm>
           </div>
-          <div className="flex flex-wrap gap-x-6 border-t border-border pt-2">
-            {hasSalary && (
-              <ActionForm action={setAllowanceAuto} success="Allowance updated">
+          {/* On phones these are behind a swipe, or a tap on the card. */}
+          <div className="contents lg:flex lg:flex-wrap lg:gap-x-6 lg:border-t lg:border-border lg:pt-2">
+            <FormDialog label="Edit or remove" title={a.name} variant="link" className={TAP_TOP}>
+              <EditAllowance a={a} {...fieldProps} />
+              <ActionForm action={deleteAllowance} success="Schedule removed" className="mt-4 border-t border-border pt-3">
                 <input type="hidden" name="id" value={a.id} />
-                <input type="hidden" name="auto" value={a.auto_amount ? "false" : "true"} />
-                <button className="min-h-9 text-sm font-medium text-primary hover:underline">
-                  {a.auto_amount ? "Use a fixed amount" : `Adjust to salary (${formatPeso(perPayout)})`}
-                </button>
+                <ConfirmButton confirm="Tap again to remove">Remove schedule</ConfirmButton>
               </ActionForm>
+            </FormDialog>
+            {hasSalary && (
+              <div className="hidden lg:block">
+                <ActionForm action={setAllowanceAuto} success="Allowance updated">
+                  <input type="hidden" name="id" value={a.id} />
+                  <input type="hidden" name="auto" value={a.auto_amount ? "false" : "true"} />
+                  <button className="min-h-9 text-sm font-medium text-primary hover:underline">
+                    {a.auto_amount ? "Use a fixed amount" : `Adjust to salary (${formatPeso(perPayout)})`}
+                  </button>
+                </ActionForm>
+              </div>
             )}
-            <ActionForm action={deleteAllowance} success="Schedule removed">
-              <input type="hidden" name="id" value={a.id} />
-              <ConfirmButton confirm="Tap again to remove">Remove schedule</ConfirmButton>
-            </ActionForm>
           </div>
         </Card>
+        </SwipeCard>
       ))}
 
       <PageActions>
@@ -100,30 +198,7 @@ export default async function AllowancePage() {
           <p className="text-sm text-muted-foreground"><Link href="/wallets" className="text-primary underline">Add a wallet</Link> first, so the allowance has somewhere to go.</p>
         ) : (
           <ActionForm action={addAllowance} resetOnSuccess success="Schedule added" className="grid grid-cols-2 gap-3">
-            <Label className="col-span-2">
-              Name
-              <Input name="name" defaultValue="Allowance" />
-            </Label>
-            <Label className="col-span-2">
-              Amount (₱)
-              <Input name="amount" inputMode="decimal" required placeholder="2,500.00" className="tabular" />
-            </Label>
-            <WalletPicker wallets={wallets} label="Goes into" className="col-span-2" />
-            <Label>
-              Days of month
-              <Input name="days" defaultValue="15, 30" required />
-            </Label>
-            <Label>
-              Next date
-              <Input name="next_date" type="date" required defaultValue={nextPayday(today, [15, 30])} />
-            </Label>
-            <p className="col-span-2 text-xs text-muted-foreground">Day 30 or 31 moves to the last day in short months.</p>
-            {hasSalary && (
-              <label className="col-span-2 flex items-center gap-2 text-sm">
-                <input type="checkbox" name="auto_amount" defaultChecked className="h-5 w-5 shrink-0 accent-[var(--primary)]" />
-                Adjust to my salary each payout (now {formatPeso(perPayout)})
-              </label>
-            )}
+            <AllowanceFields {...fieldProps} />
             <SubmitButton className="col-span-2">Add schedule</SubmitButton>
           </ActionForm>
         )}

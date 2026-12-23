@@ -104,6 +104,12 @@ html:has(dialog[open]) { overflow: hidden; }
   html { scrollbar-gutter: stable; }
 }
 
+/* Another month on Home slides in from the side it was swiped from. */
+.page-next { animation: page-next 0.22s ease-out; }
+.page-back { animation: page-back 0.22s ease-out; }
+@keyframes page-next { from { opacity: 0; transform: translateX(40%); } }
+@keyframes page-back { from { opacity: 0; transform: translateX(-40%); } }
+
 /* Bars fill from the left. */
 .grow { transform-origin: left; animation: grow 0.5s ease-out backwards; }
 @keyframes grow { from { transform: scaleX(0); } }
