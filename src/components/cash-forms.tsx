@@ -37,7 +37,7 @@ export function WalletPicker({
 }
 
 /** Log money spent or received. Changes the wallet balance. */
-export function CashForm({ wallets, type = "expense", today }: { wallets: Wallet[]; type?: "expense" | "income"; today: string }) {
+export function CashForm({ wallets, type = "expense", today, walletId }: { wallets: Wallet[]; type?: "expense" | "income"; today: string; walletId?: string }) {
   return (
     <ActionForm action={recordCash} resetOnSuccess success={type === "expense" ? "Spending logged" : "Income logged"} className="grid grid-cols-2 gap-3">
       <input type="hidden" name="type" value={type} />
@@ -68,7 +68,7 @@ export function CashForm({ wallets, type = "expense", today }: { wallets: Wallet
           <Input name="category" placeholder="Gift, sideline" />
         </Label>
       )}
-      <WalletPicker wallets={wallets} label={type === "expense" ? "Paid from" : "Into"} className="col-span-2" />
+      <WalletPicker wallets={wallets} label={type === "expense" ? "Paid from" : "Into"} defaultValue={walletId} className="col-span-2" />
       <details className="col-span-2">
         <summary className="flex min-h-9 cursor-pointer items-center text-sm font-medium text-primary">Date and note</summary>
         <div className="mt-2 grid grid-cols-2 gap-3">
@@ -87,11 +87,11 @@ export function CashForm({ wallets, type = "expense", today }: { wallets: Wallet
   );
 }
 
-export function TransferForm({ wallets }: { wallets: Wallet[] }) {
+export function TransferForm({ wallets, from = wallets[0]?.id }: { wallets: Wallet[]; from?: string }) {
   return (
     <ActionForm action={transfer} resetOnSuccess success="Transfer saved" className="grid grid-cols-2 gap-3">
-      <WalletPicker wallets={wallets} name="from_wallet_id" label="From" className="col-span-2" />
-      <WalletPicker wallets={wallets} name="to_wallet_id" label="To" defaultValue={wallets[1]?.id} className="col-span-2" />
+      <WalletPicker wallets={wallets} name="from_wallet_id" label="From" defaultValue={from} className="col-span-2" />
+      <WalletPicker wallets={wallets} name="to_wallet_id" label="To" defaultValue={wallets.find((w) => w.id !== from)?.id} className="col-span-2" />
       <Label>
         Amount (₱)
         <Input name="amount" inputMode="decimal" required placeholder="500.00" className="tabular" />

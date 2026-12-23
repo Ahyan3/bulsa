@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
 import { BrandLogo } from "@/components/brand-logo";
 import { must } from "@/lib/errors";
 import { plural } from "@/lib/utils";
 import { formatPeso } from "@/lib/money";
-import { addDays, formatDate, manilaToday, nextPayday, relativeDue } from "@/lib/dates";
+import { addDays, formatDate, manilaToday, now, nextPayday } from "@/lib/dates";
 import { Card, CardTitle, DueBadge, Progress } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { ActionForm } from "@/components/action-form";
@@ -13,12 +14,14 @@ import { receiveAllowance } from "./actions";
 import { BillPayForm } from "@/components/bill-pay-form";
 import { PayForm } from "@/components/pay-form";
 import type { Allowance, CreditLine, Wallet } from "@/lib/types";
-import { FormDialog } from "@/components/modal";
-import { CashForm } from "@/components/cash-forms";
+import { MonthDues } from "@/components/month-dues";
+import { QuickActions } from "@/components/quick-actions";
+import { SafeCard, type SafeLine } from "@/components/safe-card";
+import { RelativeDue } from "@/components/due-badge";
 import { ThemeQuickSwitch } from "@/components/theme-toggle";
 import { getActiveBills, getSettings, payoutsPerMonth } from "@/lib/data";
 import { billDues, billRepeat, billsInMonth, nextBillDate } from "@/lib/bills";
-import { duesByMonth, groupByMonth, monthLabel, suggestedAllowance, utangCap } from "@/lib/budget";
+import { duesByMonth, groupByMonth, suggestedAllowance, utangCap } from "@/lib/budget";
 import { availableCredit, paidBack, type LenderCredit } from "@/lib/credit";
 
 type DueRow = {
@@ -80,11 +83,12 @@ export default async function Dashboard() {
   const paydays = allowances.map((a) => (a.next_date > today ? a.next_date : nextPayday(today, a.schedule_days)));
   const horizon = paydays.length ? paydays.sort()[0] : addDays(today, 30);
   const creditDue = creditLines.filter((c) => c.min_due_centavos > 0 && c.next_due_date <= horizon);
-  const dueBeforeSum =
-    unpaid.filter((i) => i.due_date <= horizon).reduce((s, i) => s + i.amount_centavos, 0) +
-    creditDue.reduce((s, c) => s + c.min_due_centavos, 0) +
-    bills.reduce((s, b) => s + billDues(b, horizon).length * b.amount_centavos, 0);
-  const safe = totalBalance - dueBeforeSum - buffer;
+  // Everything taken off the balance to get safe to spend.
+  const dueLines: SafeLine[] = [
+    ...unpaid.filter((i) => i.due_date <= horizon).map((i) => ({ key: i.id, name: i.utang?.title ?? "Utang", date: i.due_date, amount: i.amount_centavos })),
+    ...creditDue.map((c) => ({ key: c.id, name: `${c.name} minimum`, date: c.next_due_date, amount: c.min_due_centavos })),
+    ...bills.flatMap((b) => billDues(b, horizon).map((d) => ({ key: `${b.id}-${d.date}`, name: b.name, date: d.date, amount: b.amount_centavos }))),
+  ].sort((a, b) => a.date.localeCompare(b.date));
   const late =
     unpaid.filter((i) => i.due_date < today).length +
     creditLines.filter((c) => c.min_due_centavos > 0 && c.next_due_date < today).length;
@@ -102,6 +106,11 @@ export default async function Dashboard() {
       billDues(b, billsUntil).map((d) => ({ date: d.date, amount: b.amount_centavos, installment: null, line: null, bill: { ...b, seq: d.seq } })),
     ),
   ]);
+
+  // What to pay next: whatever is late or due soonest, up to three.
+  const allDues = dueMonths.flatMap((m) => m.dues);
+  const firstDate = allDues[0]?.date;
+  const payNext = allDues.filter((d) => d.date < today || d.date === firstDate).slice(0, 3);
 
   const month = today.slice(0, 7);
   const cap = utangCap(settings);
@@ -129,11 +138,58 @@ export default async function Dashboard() {
   ];
   const starting = wallets.length === 0 || (!hasUtang && allowances.length === 0);
 
+  type Due = (typeof allDues)[number];
+  /** `pay`: with its pay button. The ones under Pay next leave it out of the month list. */
+  const dueCard = ({ installment: i, line: c, bill: b, date }: Due, pay: boolean) =>
+    i ? (
+      <Card key={i.id} className="grid gap-3">
+        <Link href={`/utang/${i.utang?.id}`}>
+          <DueLines
+            title={i.utang?.title ?? "Utang"}
+            lender={i.utang?.lender?.name ?? i.utang?.title ?? "Utang"}
+            detail={`${i.seq}/${i.utang?.installment_count} · ${i.utang?.lender?.name ?? ""}`}
+            amount={i.amount_centavos}
+            date={i.due_date}
+            today={today}
+          />
+        </Link>
+        {pay && wallets.length > 0 && (
+          <PayForm id={i.id} amount={i.amount_centavos} title={i.utang?.title ?? "utang"} wallets={wallets} />
+        )}
+      </Card>
+    ) : c ? (
+      <Link key={c.id} href="/utang#credit-lines">
+        <Card className="hover:bg-muted/40">
+          <DueLines title={c.name} lender={c.lender?.name ?? c.name} detail="Minimum due" amount={c.min_due_centavos} date={c.next_due_date} today={today} />
+        </Card>
+      </Link>
+    ) : b ? (
+      <Card key={`${b.id}-${date}`} className="grid gap-3">
+        <Link href="/bills">
+          <DueLines
+            title={b.name}
+            lender={b.name}
+            detail={b.payments_total != null ? `${b.seq}/${b.payments_total} · Bill` : `${billRepeat(b.interval_months)} bill`}
+            amount={b.amount_centavos}
+            date={date}
+            today={today}
+          />
+        </Link>
+        {/* Paid in order, so only the next one can be paid. */}
+        {pay && date === b.next_due_date && <BillPayForm bill={b} wallets={wallets} />}
+      </Card>
+    ) : null;
+
   return (
-    <div className="grid gap-4">
-      <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight">Bulsa</h1>
-        <div className="flex items-center gap-1">
+    <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-6">
+      <LoadedAt at={now()} />
+      <header className="flex items-center justify-between lg:col-span-2">
+        <h1 className="text-2xl font-bold tracking-tight">
+          <span className="lg:hidden">Bulsa</span>
+          <span className="hidden lg:inline">Home</span>
+        </h1>
+        {/* On a computer both are in the sidebar. */}
+        <div className="flex items-center gap-1 lg:hidden">
           <ThemeQuickSwitch />
           <Link
             href="/profile"
@@ -146,7 +202,7 @@ export default async function Dashboard() {
       </header>
 
       {starting && (
-        <Card>
+        <Card className="lg:col-span-2">
           <h2 className="font-semibold">Set up Bulsa</h2>
           <ol className="mt-1 divide-y divide-border text-sm">
             {steps.map((step, n) => (
@@ -167,44 +223,92 @@ export default async function Dashboard() {
         </Card>
       )}
 
+      <div className="contents lg:grid lg:grid-cols-1 lg:gap-6">
       {wallets.length > 0 && (
-        <Card
-          className={`grid gap-1 border-transparent ${safe < 0 ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground"}`}
-        >
-          <p className="text-sm">
-            {safe < 0 ? "Short" : "Safe to spend"} until {formatDate(horizon)}
-          </p>
-          <p className="text-4xl font-bold tracking-tight tabular">{formatPeso(Math.abs(safe))}</p>
-          <p className="text-xs tabular">
-            {formatPeso(totalBalance)} balance − {formatPeso(dueBeforeSum)} due
-            {buffer > 0 ? ` − ${formatPeso(buffer)} buffer` : ""}
-            {nextAllowance ? "" : " · no allowance set, so counting 30 days"}
-          </p>
-        </Card>
+        <SafeCard balance={totalBalance} lines={dueLines} buffer={buffer} until={horizon} payday={nextAllowance != null} today={today} />
       )}
 
-      {settings.monthly_salary_centavos > 0 && (
-        <Link href="/profile">
-          <Card className="grid gap-2">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-              <span className="font-medium">Utang due this month</span>
-              <span className={`tabular ${monthDues > cap ? "text-destructive font-semibold" : "text-muted-foreground"}`}>
-                {formatPeso(monthDues)} of {formatPeso(cap)} cap
-              </span>
-            </div>
-            <Progress value={cap > 0 ? (monthDues / cap) * 100 : 100} over />
-            {monthDues > cap && <p className="text-xs text-destructive">Over your {settings.utang_cap_percent}% cap. Avoid new utang this month.</p>}
-          </Card>
-        </Link>
+      {payNext.length > 0 && (
+        <section className="grid gap-2">
+          <h2 className="font-semibold">Pay next</h2>
+          <div className="grid gap-2 lg:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))] lg:items-start">{payNext.map((d) => dueCard(d, true))}</div>
+        </section>
       )}
+
+      {wallets.length > 0 && <QuickActions wallets={wallets} today={today} />}
+
+      <section className="grid gap-2">
+        <div className="flex items-baseline justify-between">
+          <h2 className="font-semibold">Dues by month</h2>
+          <Link href="/utang" className="-my-2 py-2 text-sm font-medium text-primary">All utang</Link>
+        </div>
+        {dueMonths.length === 0 ? (
+          <Card className="text-sm text-muted-foreground">Nothing due. Nice.</Card>
+        ) : (
+          <MonthDues
+            salary={settings.monthly_salary_centavos}
+            cap={cap}
+            capPercent={settings.utang_cap_percent}
+            months={dueMonths.map((m) => ({
+              month: m.month,
+              total: m.total,
+              utang: m.dues.reduce((s, d) => s + (d.bill ? 0 : d.amount), 0),
+              count: m.dues.length,
+              list: m.dues.map((d) => dueCard(d, !payNext.includes(d))),
+            }))}
+          />
+        )}
+      </section>
+      </div>
+
+      <div className="contents lg:grid lg:grid-cols-1 lg:gap-6">
+      {wallets.length > 0 && (
+        <section className="grid gap-2">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="font-semibold">Wallets <span className="font-normal text-muted-foreground tabular">{formatPeso(totalBalance)}</span></h2>
+            <Link href="/wallets" className="-my-2 py-2 text-sm font-medium text-primary">Dashboard</Link>
+          </div>
+          <ul aria-label="Wallets" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 lg:mx-0 lg:grid lg:grid-cols-1 lg:overflow-visible lg:p-0">
+            {wallets.map((w) => (
+              <li key={w.id} className="shrink-0">
+                <Link href={`/wallets#${w.id}`} className="press flex items-center gap-2 rounded-xl border border-border bg-card py-2 pl-2 pr-3 shadow-sm hover:bg-muted/40 lg:gap-3 lg:pr-4">
+                  <BrandLogo name={w.name} cash={w.type === "cash"} />
+                  <span className="grid lg:flex lg:min-w-0 lg:flex-1 lg:items-center lg:justify-between lg:gap-3">
+                    <span className="max-w-32 truncate text-xs text-muted-foreground lg:text-sm lg:font-medium lg:text-foreground">{w.name}</span>
+                    <span className="text-sm font-semibold tabular">{formatPeso(w.balance_centavos)}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="grid gap-2">
+        <div className="flex items-baseline justify-between">
+          <h2 className="font-semibold">Next allowance</h2>
+          <Link href="/allowance" className="-my-2 py-2 text-sm font-medium text-primary">Manage</Link>
+        </div>
+        {nextAllowance ? (
+          <Card className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-semibold tabular">{formatPeso(nextAmount)}</p>
+              <p className="text-xs text-muted-foreground">
+                {nextAllowance.name} · {formatDate(nextAllowance.next_date)} · <RelativeDue date={nextAllowance.next_date} today={today} />
+              </p>
+            </div>
+            <ActionForm action={receiveAllowance} success={`${nextAllowance.name} added to your wallet`}>
+              <input type="hidden" name="id" value={nextAllowance.id} />
+              <SubmitButton variant="outline" pendingText="Adding…">Received</SubmitButton>
+            </ActionForm>
+          </Card>
+        ) : (
+          <Link href="/allowance" className={buttonVariants({ variant: "outline" })}>Set up allowance</Link>
+        )}
+      </section>
 
       <div className="grid grid-cols-2 gap-4">
-        <Card className="p-3">
-          <CardTitle>Total balance</CardTitle>
-          <p className="text-lg font-semibold tabular">{formatPeso(totalBalance)}</p>
-          <p className="text-xs text-muted-foreground">{plural(wallets.length, "wallet")}</p>
-        </Card>
-        <Card className="p-3">
+        <Card className={`p-3 ${credit.tracked > 0 ? "" : "col-span-2"}`}>
           <CardTitle>Utang left</CardTitle>
           <p className="text-lg font-semibold tabular">{formatPeso(utangLeft)}</p>
           <p className="text-xs text-muted-foreground">
@@ -212,39 +316,19 @@ export default async function Dashboard() {
           </p>
         </Card>
         {credit.tracked > 0 && (
-          <Link href="/utang#available" className="col-span-2">
-            <Card className="flex items-center justify-between gap-3">
-              <div>
-                <CardTitle>Available credit</CardTitle>
-                <p className="text-xs text-muted-foreground">
-                  {formatPeso(credit.used)} used of {formatPeso(credit.limit)} · {plural(credit.tracked, "lender")}
-                </p>
-              </div>
+          <Link href="/utang#available">
+            <Card className="h-full p-3 hover:bg-muted/40">
+              <CardTitle>Available credit</CardTitle>
               <p className="text-lg font-semibold tabular">{formatPeso(credit.available)}</p>
+              <p className="text-xs text-muted-foreground">of {formatPeso(credit.limit)}</p>
             </Card>
           </Link>
         )}
       </div>
 
-      {wallets.length > 0 && (
-        <ul aria-label="Wallets" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1">
-          {wallets.map((w) => (
-            <li key={w.id} className="shrink-0">
-              <Link href="/wallets" className="press flex items-center gap-2 rounded-xl border border-border bg-card py-2 pl-2 pr-3 shadow-sm">
-                <BrandLogo name={w.name} cash={w.type === "cash"} />
-                <span className="grid">
-                  <span className="max-w-32 truncate text-xs text-muted-foreground">{w.name}</span>
-                  <span className="text-sm font-semibold tabular">{formatPeso(w.balance_centavos)}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-
       {back.total > 0 && (
         <Link href="/utang">
-          <Card className="grid gap-2">
+          <Card className="grid gap-2 hover:bg-muted/40">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
               <span className="font-medium">Paid back so far</span>
               <span className="text-muted-foreground tabular">{formatPeso(back.paid)} of {formatPeso(back.total)}</span>
@@ -258,100 +342,7 @@ export default async function Dashboard() {
           </Card>
         </Link>
       )}
-
-      {wallets.length > 0 && (
-        <FormDialog label="Log spending">
-          <CashForm wallets={wallets} type="expense" today={today} />
-        </FormDialog>
-      )}
-
-      <section className="grid gap-2">
-        <div className="flex items-baseline justify-between">
-          <h2 className="font-semibold">Next dues</h2>
-          <Link href="/utang" className="-my-2 py-2 text-sm font-medium text-primary">All utang</Link>
-        </div>
-        {dueMonths.length === 0 && <Card className="text-sm text-muted-foreground">Nothing due. Nice.</Card>}
-        {dueMonths.map(({ month: m, total, dues }, n) => (
-          // The two nearest months start open. Later ones show their total and open with a tap.
-          <details key={m} open={n < 2} className="group">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm">
-              <span className="flex items-center gap-2">
-                <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-                  <path d="m9 6 6 6-6 6" />
-                </svg>
-                <span className="font-semibold">{monthLabel(m)}</span>
-                <span className="text-muted-foreground">{plural(dues.length, "payment")}</span>
-              </span>
-              <span className="font-semibold tabular">{formatPeso(total)}</span>
-            </summary>
-            <div className="grid gap-2 pb-2">
-              {dues.map(({ installment: i, line: c, bill: b, date }) =>
-                i ? (
-                  <Card key={i.id} className="grid gap-3">
-                    <Link href={`/utang/${i.utang?.id}`}>
-                      <DueLines
-                        title={i.utang?.title ?? "Utang"}
-                        lender={i.utang?.lender?.name ?? i.utang?.title ?? "Utang"}
-                        detail={`${i.seq}/${i.utang?.installment_count} · ${i.utang?.lender?.name ?? ""}`}
-                        amount={i.amount_centavos}
-                        date={i.due_date}
-                        today={today}
-                      />
-                    </Link>
-                    {wallets.length > 0 && (
-                      <PayForm id={i.id} amount={i.amount_centavos} title={i.utang?.title ?? "utang"} wallets={wallets} />
-                    )}
-                  </Card>
-                ) : c ? (
-                  <Link key={c.id} href="/utang#credit-lines">
-                    <Card>
-                      <DueLines title={c.name} lender={c.lender?.name ?? c.name} detail="Minimum due" amount={c.min_due_centavos} date={c.next_due_date} today={today} />
-                    </Card>
-                  </Link>
-                ) : b ? (
-                  <Card key={`${b.id}-${date}`} className="grid gap-3">
-                    <Link href="/bills">
-                      <DueLines
-                        title={b.name}
-                        lender={b.name}
-                        detail={b.payments_total != null ? `${b.seq}/${b.payments_total} · Bill` : `${billRepeat(b.interval_months)} bill`}
-                        amount={b.amount_centavos}
-                        date={date}
-                        today={today}
-                      />
-                    </Link>
-                    {/* Paid in order, so only the next one can be paid. */}
-                    {date === b.next_due_date && <BillPayForm bill={b} wallets={wallets} />}
-                  </Card>
-                ) : null,
-              )}
-            </div>
-          </details>
-        ))}
-      </section>
-
-      <section className="grid gap-2">
-        <div className="flex items-baseline justify-between">
-          <h2 className="font-semibold">Next allowance</h2>
-          <Link href="/allowance" className="-my-2 py-2 text-sm font-medium text-primary">Manage</Link>
-        </div>
-        {nextAllowance ? (
-          <Card className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="font-semibold tabular">{formatPeso(nextAmount)}</p>
-              <p className="text-xs text-muted-foreground">
-                {nextAllowance.name} · {formatDate(nextAllowance.next_date)} · {relativeDue(nextAllowance.next_date, today)}
-              </p>
-            </div>
-            <ActionForm action={receiveAllowance} success={`${nextAllowance.name} added to your wallet`}>
-              <input type="hidden" name="id" value={nextAllowance.id} />
-              <SubmitButton variant="outline" pendingText="Adding…">Received</SubmitButton>
-            </ActionForm>
-          </Card>
-        ) : (
-          <Link href="/allowance" className={buttonVariants({ variant: "outline" })}>Set up allowance</Link>
-        )}
-      </section>
+      </div>
     </div>
   );
 }

@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { Choices } from "@/components/choices";
-import { Badge } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { monthLabel, type Due } from "@/lib/budget";
+import { useConnection, useToday } from "@/lib/connection";
 import { formatDate } from "@/lib/dates";
 import { RATES_CHECKED } from "@/lib/loan-terms";
 import { formatPeso, parsePeso } from "@/lib/money";
@@ -65,7 +66,7 @@ export function LoanFinder({
   lenders,
   dues,
   bills,
-  today,
+  today: serverToday,
   cap,
   capPercent,
   salary,
@@ -79,6 +80,8 @@ export function LoanFinder({
   salary: number;
 }) {
   const [ask, setAsk] = useState<{ amount: string; months: number; purpose: Purpose }>({ amount: "", months: 3, purpose: "cash" });
+  const today = useToday(serverToday);
+  const { offline } = useConnection();
   const raw = useSyncExternalStore(subscribe, readQuotes, () => "{}");
   const need = parsePeso(ask.amount) ?? 0;
   const activeCap = salary > 0 && cap > 0 ? cap : null;
@@ -99,6 +102,7 @@ export function LoanFinder({
 
   return (
     <div className="grid gap-4">
+      {offline && <p className="rounded-lg bg-muted p-3 text-sm">You&apos;re offline. This uses your last saved utang, bills and limits.</p>}
       <form
         className="grid gap-3"
         onSubmit={(e) => e.preventDefault()}

@@ -1,13 +1,15 @@
 import { ConfirmButton } from "@/components/confirm-button";
+import { RelativeDue } from "@/components/due-badge";
 import { BrandLogo } from "@/components/brand-logo";
 import { WalletPicker } from "@/components/cash-forms";
 import { must } from "@/lib/errors";
+import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
 import { formatPeso } from "@/lib/money";
-import { formatDate, manilaToday, nextPayday, relativeDue } from "@/lib/dates";
+import { formatDate, manilaToday, now, nextPayday } from "@/lib/dates";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
-import { FormDialog } from "@/components/modal";
+import { FormDialog, PageActions } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import type { Allowance, Wallet } from "@/lib/types";
@@ -39,8 +41,9 @@ export default async function AllowancePage() {
   const { perPayout } = suggestedAllowance(settings, monthDues, payoutsPerMonth(allowances) || 2);
 
   return (
-    <div className="grid gap-4">
-      <header>
+    <div className="relative grid gap-4 lg:grid-cols-[repeat(auto-fill,minmax(24rem,1fr))] lg:items-start">
+      <LoadedAt at={now()} />
+      <header className="lg:col-span-full lg:mb-2 lg:pr-60">
         <h1 className="text-2xl font-bold tracking-tight">Allowance</h1>
         <p className="text-sm text-muted-foreground">Tap Received when it lands. It goes into the wallet and the next date moves forward.</p>
       </header>
@@ -66,7 +69,7 @@ export default async function AllowancePage() {
           </div>
           <div className="flex items-center justify-between gap-3">
             <p className={`text-sm ${a.next_date < today ? "text-destructive" : ""}`}>
-              {formatDate(a.next_date)} · {relativeDue(a.next_date, today)}
+              {formatDate(a.next_date)} · <RelativeDue date={a.next_date} today={today} />
             </p>
             <ActionForm action={receiveAllowance} success={`${a.name} added to ${walletName.get(a.wallet_id) ?? "your wallet"}`}>
               <input type="hidden" name="id" value={a.id} />
@@ -91,7 +94,8 @@ export default async function AllowancePage() {
         </Card>
       ))}
 
-      <FormDialog label="Add allowance schedule">
+      <PageActions>
+      <FormDialog label="Add allowance schedule" primary>
         {wallets.length === 0 ? (
           <p className="text-sm text-muted-foreground"><Link href="/wallets" className="text-primary underline">Add a wallet</Link> first, so the allowance has somewhere to go.</p>
         ) : (
@@ -124,8 +128,9 @@ export default async function AllowancePage() {
           </ActionForm>
         )}
       </FormDialog>
+      </PageActions>
 
-      <Card className="text-sm">
+      <Card className="text-sm lg:col-span-full">
         {hasSalary ? (
           <p>
             Salary {formatPeso(settings.monthly_salary_centavos)} · utang cap {settings.utang_cap_percent}% · savings {settings.savings_percent}%.{" "}

@@ -29,3 +29,10 @@ export function centavosToInput(centavos: number): string {
   const abs = Math.abs(centavos);
   return `${neg ? "-" : ""}${Math.trunc(abs / 100)}.${(abs % 100).toString().padStart(2, "0")}`;
 }
+
+/** Short form for chart labels: 1599500 -> "₱16.0k", 85000 -> "₱850" */
+export function shortPeso(centavos: number): string {
+  const pesos = Math.round(Math.abs(centavos) / 100);
+  const text = pesos < 10_000 ? pesos.toLocaleString("en-US") : pesos < 1_000_000 ? `${(pesos / 1000).toFixed(1)}k` : `${(pesos / 1_000_000).toFixed(1)}M`;
+  return `${centavos < 0 ? "-" : ""}₱${text}`;
+}

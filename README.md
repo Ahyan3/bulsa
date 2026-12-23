@@ -11,12 +11,12 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 
 ## Features
 
-- Dashboard: safe to spend until next allowance, total balance, utang left, next dues grouped by month, quick "log spending".
+- Home: safe to spend until next allowance with a per-day amount and a tap-through breakdown, what to pay next, quick actions, and dues by month against the salary and utang cap.
 - Utang: loans and BNPL with generated installments (monthly, 15 or 30 days); mark paid from a wallet, undo, rename, delete.
 - Find the best loan (+ on Utang): ranks your lenders by fee for an amount, time to pay and purpose. It uses, in order, the total you copied from the app (kept on the device), your own past loan there, then published rates in `src/lib/loan-terms.ts` (checked by hand, with sources and a date). Fees it can't know are marked, not guessed. Each option shows the heaviest month after borrowing, utang and bills together.
 - Bills: subscriptions, rent, a motorcycle: monthly, every 3 months or yearly, with or without an end. Pay from a wallet or "Not from a wallet", change the amount per payment, undo the latest. Bills count in safe to spend, next dues, the auto allowance and the app's reminders, never in utang or the utang cap.
 - Credit lines (GCredit, Maya Credit): limit, balance, minimum due; pay from a wallet; update from a new statement.
-- Wallets: GoTyme, MariBank, GCash, RCBC, Cash or your own; set balances, rename, hide, delete.
+- Wallets: GoTyme, MariBank, GCash, RCBC, Cash or your own; set balances, rename, hide, delete. The dashboard shows the total and its trend, money in and out, the split by wallet or type, and a sheet per wallet. Trends are worked out backwards from logged activity (`src/lib/history.ts`); a balance typed in by hand isn't activity, so it counts as if it was always there.
 - Activity: spending, income and transfers between wallets, with this month's totals; delete reverses the balance change.
 - Allowance: schedule by days of month (e.g. 15, 30) with a Received button; savings buffer.
 
@@ -30,9 +30,25 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 
 - Password sign-in: set it in Profile. The emailed link still works.
 
+## Phone and computer
+
+One set of pages. Below 1024px wide (Tailwind `lg`) it is the phone layout and Android app: one column over a bottom bar. From `lg` the bar becomes a sidebar and pages use columns, all through `lg:`/`xl:` classes, so a change to one doesn't move the other.
+
+- Column wrappers are `contents lg:grid`: on phones their children sit in the page's own grid, in source order.
+- A page's main buttons go in `<PageActions>`: rows on phones, top right on a computer.
+
+## Offline and refresh
+
+- `public/sw.js` keeps a read-only copy of the main screens and each utang. Online, every page still comes from the network; the copy is used only when the network fails or takes over 8 seconds. Copies are renewed when the app opens (at most every 5 minutes) and after every change.
+- `src/lib/connection.ts` knows if the phone is offline and when the numbers on screen were loaded. `ActionForm` disables itself offline, so nothing can be entered and lost.
+- Every page renders `<LoadedAt>` after its data. A page without it (an error page, say) is never saved. New pages need it, plus an entry in `MAIN` and `PAGE` in `sw.js`.
+- The loan finder works offline from the saved copy, because it saves nothing to the server (`worksOffline` on `FormDialog`).
+- The copies are deleted on sign-out and on the sign-in page.
+- Pull down at the top of a page to load new numbers.
+
 ## Android app (`android/`)
 
-A small native app that opens the live site full screen. Tapping the emailed link opens a browser page whose "Open Bulsa" button finishes sign-in in the app; "Paste sign-in link" (or sharing the link to Bulsa) also works. It adds screenshot upload, an offline page, and a 9 AM Manila reminder for dues that are late or due within 3 days. Reminders use the list from the last time the app was open.
+A small native app that opens the live site full screen. Tapping the emailed link opens a browser page whose "Open Bulsa" button finishes sign-in in the app; "Paste sign-in link" (or sharing the link to Bulsa) also works. It adds screenshot upload, an offline page for when nothing is saved yet, a back button that closes dialogs first, and a 9 AM Manila reminder for dues that are late or due within 3 days. Reminders use the list from the last time the app was open.
 
 Build with `android/build.sh` (JDK 17+, Android SDK platform 35 and build-tools 35.0.0). It uses no Gradle and no libraries. Raise `VERSION_CODE` for each release and sign with the same keystore, which is kept outside this repo; a different key means uninstalling first.
 

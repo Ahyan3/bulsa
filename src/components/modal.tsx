@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useConnection } from "@/lib/connection";
 import { cn } from "@/lib/utils";
 
 /**
@@ -13,12 +14,15 @@ export function Modal({
   onClose,
   title,
   stay = false,
+  typeFirst = false,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   stay?: boolean;
+  /** On a computer, start in the first field instead of on the close button. */
+  typeFirst?: boolean;
   children: React.ReactNode;
 }) {
   const id = useId();
@@ -27,11 +31,17 @@ export function Modal({
   useLayoutEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) {
+      d.showModal();
+      // Not on touch screens: the keyboard would jump up over the form.
+      if (typeFirst && matchMedia("(min-width: 64rem) and (pointer: fine)").matches) {
+        d.querySelector<HTMLInputElement>("input:not([type=hidden], [type=file], [type=radio], [type=checkbox])")?.focus({ preventScroll: true });
+      }
+    }
     if (!open && d.open) d.close();
     // Next keeps the page you left in memory, hidden. A dialog left open there would block the new page.
     return () => d.close();
-  }, [open]);
+  }, [open, typeFirst]);
 
   return (
     <dialog
@@ -56,39 +66,74 @@ export function Modal({
   );
 }
 
+/**
+ * A page's main buttons. On phones they are rows in the list; on a computer they sit at the top right, next to the title.
+ * The page's outer element needs `relative`.
+ */
+export function PageActions({ children }: { children: React.ReactNode }) {
+  return <div className="grid gap-4 lg:absolute lg:right-0 lg:top-0 lg:flex lg:gap-2">{children}</div>;
+}
+
 /** A button that opens its children in a dialog. What was typed stays if the dialog is closed by accident. */
 export function FormDialog({
   label,
   title = label,
   variant = "row",
+  primary,
+  edits,
+  icon,
   stay,
+  worksOffline,
   children,
 }: {
   label: string;
   /** Dialog heading, when it should differ from the button. */
   title?: string;
-  variant?: "row" | "link";
+  variant?: "row" | "link" | "tile";
+  /** The one thing to do on this page: filled in on a computer, where rows are buttons. */
+  primary?: boolean;
+  /** Changes something that exists, so on a computer the button has no plus. */
+  edits?: boolean;
+  /** Path of the icon on a tile. */
+  icon?: string;
   /** Keep it open after saving, for lists where several rows are edited in one go. */
   stay?: boolean;
+  /** Saves nothing to the server, so it can stay open to use offline. */
+  worksOffline?: boolean;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  // Links open details too, which are fine to read offline. Rows and tiles only hold a form.
+  const blocked = useConnection().offline && variant !== "link" && !worksOffline;
   return (
     <>
       <button
         type="button"
         aria-haspopup="dialog"
+        disabled={blocked}
         onClick={() => setOpen(true)}
         className={cn(
-          variant === "row"
-            ? "flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-left font-medium shadow-sm hover:bg-muted/40"
-            : "flex min-h-9 w-fit items-center text-sm font-medium text-primary",
+          "disabled:cursor-not-allowed disabled:opacity-50",
+          variant === "tile"
+            ? "press flex min-h-20 w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-1 py-2 text-center text-xs font-medium shadow-sm hover:bg-muted/40 xl:min-h-12 xl:flex-row xl:gap-2 xl:text-sm"
+            : variant === "row"
+            ? cn(
+                "flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-left font-medium shadow-sm hover:bg-muted/40",
+                "lg:h-10 lg:w-fit lg:flex-row-reverse lg:justify-end lg:gap-2 lg:rounded-md lg:px-4 lg:py-0 lg:text-sm",
+                primary && "lg:border-primary lg:bg-primary lg:text-primary-foreground lg:hover:bg-primary/90",
+              )
+            : "flex min-h-9 w-fit items-center text-sm font-medium text-primary hover:underline",
         )}
       >
+        {variant === "tile" && (
+          <svg viewBox="0 0 24 24" className="h-6 w-6 text-primary" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d={icon} />
+          </svg>
+        )}
         {label}
-        {variant === "row" && <span aria-hidden className="text-xl leading-none text-muted-foreground">+</span>}
+        {variant === "row" && <span aria-hidden className={cn("text-xl leading-none text-muted-foreground", primary && "lg:text-primary-foreground", edits && "lg:hidden")}>+</span>}
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title={title} stay={stay}>
+      <Modal open={open} onClose={() => setOpen(false)} title={title} stay={stay} typeFirst>
         {children}
       </Modal>
     </>

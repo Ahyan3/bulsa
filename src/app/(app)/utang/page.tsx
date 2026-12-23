@@ -4,14 +4,15 @@ import { BrandLogo } from "@/components/brand-logo";
 import { LogoPicker } from "@/components/logo-picker";
 import { must } from "@/lib/errors";
 import { ImageAutofill } from "@/components/image-autofill";
+import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
 import { centavosToInput, formatPeso } from "@/lib/money";
-import { addDays, formatDate, manilaToday } from "@/lib/dates";
+import { addDays, formatDate, manilaToday, now } from "@/lib/dates";
 import { Badge, Card, Progress, Steps } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { Choices } from "@/components/choices";
 import { Collapsible } from "@/components/collapsible";
-import { FormDialog } from "@/components/modal";
+import { FormDialog, PageActions } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { FREQUENCY_LABEL, type CreditLine, type Lender, type Wallet } from "@/lib/types";
@@ -85,14 +86,16 @@ export default async function UtangPage() {
   const totalLeft = active.reduce((s, r) => s + left(r), 0) + creditLines.reduce((s, c) => s + c.balance_centavos, 0);
 
   return (
-    <div className="grid gap-4">
-      <header>
+    <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
+      <LoadedAt at={now()} />
+      <header className="lg:col-span-2">
         <h1 className="text-2xl font-bold tracking-tight">Utang</h1>
         <p className="text-sm text-muted-foreground tabular">{totalLeft > 0 ? `${formatPeso(totalLeft)} left to pay` : "Nothing left to pay"}</p>
       </header>
 
+      <PageActions>
       {lenders.length > 0 && (
-        <FormDialog label="Need a loan? Find the best app" title="Find the best loan">
+        <FormDialog label="Need a loan? Find the best app" title="Find the best loan" worksOffline>
           <LoanFinder
             lenders={lenders.map((l) => ({ id: l.id, name: l.name, kind: l.kind, available: available.get(l.id) ?? null, known: rates.get(l.id) }))}
             dues={upcoming}
@@ -104,8 +107,7 @@ export default async function UtangPage() {
           />
         </FormDialog>
       )}
-
-      <FormDialog label="Add utang">
+      <FormDialog label="Add utang" primary>
         {lenders.length === 0 ? (
           <div className="grid gap-3">
             <p className="text-sm text-muted-foreground">
@@ -170,8 +172,9 @@ export default async function UtangPage() {
           </ActionForm>
         )}
       </FormDialog>
+      </PageActions>
 
-      <div className="grid gap-2 empty:hidden">
+      <div className="grid gap-2 empty:hidden lg:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))] lg:gap-4">
         {active.length === 0 && lenders.length > 0 && (
           <Card className="text-sm text-muted-foreground">
             {done.length > 0 ? "All paid off. Nice." : "No loans or installments yet. Open Add utang to log one."}
@@ -215,6 +218,7 @@ export default async function UtangPage() {
         })}
       </div>
 
+      <div className="contents lg:grid lg:grid-cols-1 lg:gap-6 lg:col-start-2">
       <CreditLines lines={creditLines} lenders={lenders} owed={owed} wallets={wallets} today={today} />
 
       {lenders.length > 0 && (
@@ -244,7 +248,7 @@ export default async function UtangPage() {
               )}
             </Card>
           )}
-          <FormDialog label={credit.tracked > 0 ? "Change limits" : "Set your credit limits"} stay>
+          <FormDialog label={credit.tracked > 0 ? "Change limits" : "Set your credit limits"} stay edits>
             <p className="mb-3 text-xs text-muted-foreground">
               Enter the limit or loan offer each app shows. Bulsa takes off what you still owe. Leave it blank to skip a lender.
             </p>
@@ -327,6 +331,7 @@ export default async function UtangPage() {
           </FormDialog>
         </Collapsible>
       )}
+      </div>
     </div>
   );
 }

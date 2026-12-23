@@ -5,8 +5,8 @@
 # Always sign with the same keystore, or the phone refuses the update.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION_CODE=2
-VERSION_NAME=1.1
+VERSION_CODE=3
+VERSION_NAME=1.2
 : "${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}"
 : "${BULSA_KEYSTORE:?}" "${BULSA_KEYSTORE_PASS_FILE:?}"
 TOOLS="$ANDROID_HOME/build-tools/35.0.0"

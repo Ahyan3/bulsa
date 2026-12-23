@@ -4,14 +4,15 @@ import { BrandLogo } from "@/components/brand-logo";
 import { Choices } from "@/components/choices";
 import { Collapsible } from "@/components/collapsible";
 import { ConfirmButton } from "@/components/confirm-button";
-import { FormDialog } from "@/components/modal";
+import { FormDialog, PageActions } from "@/components/modal";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, DueBadge, Steps } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { billEnds, billPaymentsLeft, billRepeat, billsInMonth } from "@/lib/bills";
-import { formatDate, manilaToday } from "@/lib/dates";
+import { formatDate, manilaToday, now } from "@/lib/dates";
 import { must } from "@/lib/errors";
 import { centavosToInput, formatPeso } from "@/lib/money";
+import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
 import type { Bill, Wallet } from "@/lib/types";
 import { addBill, deleteBill, undoBillPayment, updateBill } from "../actions";
@@ -127,8 +128,9 @@ export default async function BillsPage() {
   const month = billsInMonth(active, today.slice(0, 7));
 
   return (
-    <div className="grid gap-4">
-      <header>
+    <div className="relative grid gap-4 lg:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] lg:items-start">
+      <LoadedAt at={now()} />
+      <header className="lg:col-span-full lg:mb-2">
         <h1 className="text-2xl font-bold tracking-tight">Bills</h1>
         <p className="text-sm text-muted-foreground tabular">
           {active.length === 0
@@ -139,15 +141,17 @@ export default async function BillsPage() {
         </p>
       </header>
 
-      <FormDialog label="Add bill">
+      <PageActions>
+      <FormDialog label="Add bill" primary>
         <ActionForm action={addBill} resetOnSuccess className="grid grid-cols-2 gap-3">
           <BillFields />
           <SubmitButton className="col-span-2">Add bill</SubmitButton>
         </ActionForm>
       </FormDialog>
+      </PageActions>
 
       {active.length === 0 && (
-        <Card className="text-sm text-muted-foreground">
+        <Card className="text-sm text-muted-foreground lg:col-span-full">
           {done.length > 0 ? "Every bill is finished. Nice." : "No bills yet. Open Add bill to log one. It will count in Safe to spend and Next dues."}
         </Card>
       )}
@@ -185,7 +189,7 @@ export default async function BillsPage() {
       })}
 
       {done.length > 0 && (
-        <Collapsible summary={`Finished (${done.length})`}>
+        <Collapsible summary={`Finished (${done.length})`} className="lg:col-span-full">
           <ul className="grid gap-3 text-sm">
             {done.map((b) => (
               <li key={b.id} className="flex flex-wrap items-center justify-between gap-x-3">
