@@ -9,7 +9,7 @@ const slug = (name: string) => brandFor(name)?.slug ?? null;
 test("every usual lender and wallet gets its own brand", () => {
   assert.deepEqual(
     DEFAULT_LENDERS.map((l) => slug(l.name)),
-    ["tiktok", "gcash", "gcash", "gcash", "maya", "maya", "juanhand", "billease", "mrcash"],
+    ["tiktok", "tiktok", "shopee", "gcash", "gcash", "gcash", "maya", "maya", "juanhand", "billease", "mrcash"],
   );
   assert.deepEqual(WALLET_CHOICES.filter((w) => w.usual).map((w) => slug(w.name)), ["gotyme", "maribank", "gcash", "rcbc", null]);
 });
@@ -19,6 +19,8 @@ test("typed variations still match, lookalikes don't", () => {
   assert.equal(slug("GLoan Dec"), "gcash");
   assert.equal(slug("PayMaya"), "maya");
   assert.equal(slug("SPayLater"), "shopee");
+  assert.equal(slug("TikTok Loan"), "tiktok");
+  assert.equal(slug("TikTokPayLater"), "tiktok");
   assert.equal(slug("SeaBank"), "maribank");
   assert.equal(slug("Mr.Cash"), "mrcash");
   assert.equal(slug("Cash"), null);

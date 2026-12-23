@@ -8,14 +8,16 @@ import { createClient } from "@/lib/supabase/server";
 import { centavosToInput, formatPeso } from "@/lib/money";
 import { addDays, formatDate, manilaToday } from "@/lib/dates";
 import { Badge, Card, Progress, Steps } from "@/components/ui/card";
-import { Input, Label, Select } from "@/components/ui/input";
+import { Input, Label } from "@/components/ui/input";
+import { Choices } from "@/components/choices";
 import { Collapsible } from "@/components/collapsible";
+import { FormDialog } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { FREQUENCY_LABEL, type CreditLine, type Lender, type Wallet } from "@/lib/types";
 import { CreditLines } from "@/components/credit-lines";
 import { addDefaultLenders, addLender, createUtang, deleteLender, setLenderLimit } from "../actions";
-import { availableCredit } from "@/lib/credit";
+import { availableCredit, lendersOwed } from "@/lib/credit";
 import { getSettings } from "@/lib/data";
 import { utangCap } from "@/lib/budget";
 
@@ -62,6 +64,7 @@ export default async function UtangPage() {
     active.map((r) => ({ lender_id: r.lender_id, installments: r.installments })),
     creditLines,
   );
+  const owed = lendersOwed(active, creditLines);
   const totalLeft = active.reduce((s, r) => s + left(r), 0) + creditLines.reduce((s, c) => s + c.balance_centavos, 0);
 
   return (
@@ -71,11 +74,11 @@ export default async function UtangPage() {
         <p className="text-sm text-muted-foreground tabular">{totalLeft > 0 ? `${formatPeso(totalLeft)} left to pay` : "Nothing left to pay"}</p>
       </header>
 
-      <Collapsible summary="Add utang" open={rows.length === 0}>
+      <FormDialog label="Add utang">
         {lenders.length === 0 ? (
           <div className="grid gap-3">
             <p className="text-sm text-muted-foreground">
-              Start with the usual lenders: TikTok PayLater, GCash, Maya, JuanHand, BillEase and Mr. Cash. You can remove any you don&apos;t use.
+              Start with the usual lenders: TikTok, SPayLater, GCash, Maya, JuanHand, BillEase and Mr. Cash. You can remove any you don&apos;t use.
             </p>
             <ActionForm action={addDefaultLenders} success="Lenders added">
               <SubmitButton className="w-full">Add usual lenders</SubmitButton>
@@ -88,7 +91,8 @@ export default async function UtangPage() {
               name="lender_id"
               label="Lender"
               placeholder="Choose…"
-              options={lenders.map((l) => ({ value: l.id, label: l.name }))}
+              options={lenders.map((l) => ({ value: l.id, label: l.name, hidden: owed.has(l.id) }))}
+              hiddenLabel="Show lenders I already owe"
               className="col-span-2"
             />
             <Label className="col-span-2">
@@ -103,17 +107,16 @@ export default async function UtangPage() {
               Total to pay (₱)
               <Input name="total" inputMode="decimal" required placeholder="3,420.00" className="tabular" />
             </Label>
-            <Label>
+            <Choices
+              name="frequency"
+              label="Pay every"
+              defaultValue="monthly"
+              options={[{ value: "monthly", label: "Month" }, { value: "15d", label: "15 days" }, { value: "30d", label: "30 days" }]}
+              className="col-span-2"
+            />
+            <Label className="col-span-2">
               Installments
               <Input name="count" type="number" inputMode="numeric" min={1} max={120} defaultValue={3} required />
-            </Label>
-            <Label>
-              Every
-              <Select name="frequency" defaultValue="monthly">
-                <option value="monthly">Month</option>
-                <option value="15d">15 days</option>
-                <option value="30d">30 days</option>
-              </Select>
             </Label>
             <Label>
               Borrowed on
@@ -135,7 +138,7 @@ export default async function UtangPage() {
             <SubmitButton className="col-span-2">Add utang</SubmitButton>
           </ActionForm>
         )}
-      </Collapsible>
+      </FormDialog>
 
       <div className="grid gap-2 empty:hidden">
         {active.length === 0 && lenders.length > 0 && (
@@ -181,7 +184,7 @@ export default async function UtangPage() {
         })}
       </div>
 
-      <CreditLines lines={creditLines} lenders={lenders} wallets={wallets} today={today} />
+      <CreditLines lines={creditLines} lenders={lenders} owed={owed} wallets={wallets} today={today} />
 
       {lenders.length > 0 && (
         <section id="available" className="grid scroll-mt-4 gap-2">
@@ -210,7 +213,7 @@ export default async function UtangPage() {
               )}
             </Card>
           )}
-          <Collapsible summary={credit.tracked > 0 ? "Change limits" : "Set your credit limits"}>
+          <FormDialog label={credit.tracked > 0 ? "Change limits" : "Set your credit limits"} stay>
             <p className="mb-3 text-xs text-muted-foreground">
               Enter the limit or loan offer each app shows. Bulsa takes off what you still owe. Leave it blank to skip a lender.
             </p>
@@ -238,7 +241,7 @@ export default async function UtangPage() {
                 </ActionForm>
               ))}
             </div>
-          </Collapsible>
+          </FormDialog>
         </section>
       )}
 
@@ -276,22 +279,21 @@ export default async function UtangPage() {
               </li>
             ))}
           </ul>
-          <p className="mb-2 text-sm font-medium">Add a lender</p>
-          <ActionForm action={addLender} resetOnSuccess success="Lender added" className="grid gap-3">
-            <Label>
-              Name
-              <Input name="name" required maxLength={60} placeholder="Home Credit" />
-            </Label>
-            <Label>
-              Kind
-              <Select name="kind" defaultValue="bnpl">
-                <option value="bnpl">Buy now, pay later</option>
-                <option value="cash_loan">Cash loan</option>
-                <option value="credit_line">Credit line</option>
-              </Select>
-            </Label>
-            <SubmitButton>Add lender</SubmitButton>
-          </ActionForm>
+          <FormDialog label="Add a lender" variant="link">
+            <ActionForm action={addLender} resetOnSuccess success="Lender added" className="grid gap-3">
+              <Label>
+                Name
+                <Input name="name" required maxLength={60} placeholder="Home Credit" />
+              </Label>
+              <Choices
+                name="kind"
+                label="Kind"
+                defaultValue="bnpl"
+                options={[{ value: "bnpl", label: "Pay later" }, { value: "cash_loan", label: "Cash loan" }, { value: "credit_line", label: "Credit line" }]}
+              />
+              <SubmitButton>Add lender</SubmitButton>
+            </ActionForm>
+          </FormDialog>
         </Collapsible>
       )}
     </div>

@@ -38,6 +38,14 @@ export function availableCredit(lenders: LenderCredit[], utangs: UtangOwed[], li
   };
 }
 
+/** Lenders you owe right now: an unpaid installment or a credit line balance. */
+export function lendersOwed(utangs: UtangOwed[], lines: Line[]): Set<string> {
+  return new Set([
+    ...utangs.filter((u) => u.installments.some((i) => i.status !== "paid")).map((u) => u.lender_id),
+    ...lines.filter((c) => c.balance_centavos > 0).map((c) => c.lender_id),
+  ]);
+}
+
 /** Paid part of every loan and installment plan, finished ones included, so the number never drops when one ends. */
 export function paidBack(utangs: { installments: { amount_centavos: number; status: string }[] }[]) {
   const all = utangs.flatMap((u) => u.installments);

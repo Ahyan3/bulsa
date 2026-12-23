@@ -11,7 +11,7 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 
 ## Features
 
-- Dashboard: safe to spend until next allowance, total balance, utang left, next dues, quick "log spending".
+- Dashboard: safe to spend until next allowance, total balance, utang left, next dues grouped by month, quick "log spending".
 - Utang: loans and BNPL with generated installments (monthly, 15 or 30 days); mark paid from a wallet, undo, rename, delete.
 - Credit lines (GCredit, Maya Credit): limit, balance, minimum due; pay from a wallet; update from a new statement.
 - Wallets: GoTyme, MariBank, GCash, RCBC, Cash or your own; set balances, rename, hide, delete.
@@ -20,6 +20,7 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 
 - Profile: name, monthly salary, utang cap % and savings %. The cap warns before new utang goes over it, and "Auto" allowances get salary − this month's dues − savings, split per payout.
 - Available credit/loan: set each lender's limit; available = limit − what you owe that lender.
+- Pickers and add/edit forms open in a dialog (`src/components/modal.tsx`). The lender picker hides lenders you still owe, behind one tap.
 - Bank, e-wallet and lender logos, matched by name (`src/lib/brands.ts`, files in `public/brands/`). Unknown names show initials.
 - Paid back so far: how much of all loans and installments is paid, with confetti when one is finished.
 - Light / Dark / Auto theme, saved per device.

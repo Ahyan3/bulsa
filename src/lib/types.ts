@@ -47,6 +47,8 @@ export type Allowance = {
 
 export const DEFAULT_LENDERS: { name: string; kind: LenderKind }[] = [
   { name: "TikTok Shop PayLater", kind: "bnpl" },
+  { name: "TikTokLoan", kind: "cash_loan" },
+  { name: "SPayLater", kind: "bnpl" },
   { name: "GCash GLoan", kind: "cash_loan" },
   { name: "GCash GGives", kind: "bnpl" },
   { name: "GCash GCredit", kind: "credit_line" },
