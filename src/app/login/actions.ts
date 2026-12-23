@@ -29,7 +29,8 @@ export async function sendMagicLink(_prev: ActionState, formData: FormData): Pro
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithOtp({
     email,
-    options: { emailRedirectTo: `${origin}/auth/callback` },
+    // Without this, asking for a link with any email makes a new account.
+    options: { emailRedirectTo: `${origin}/auth/callback`, shouldCreateUser: false },
   });
   if (error) return { error: authErrorText(authErrorKey(error)) };
   return { ok: Date.now() };

@@ -7,6 +7,7 @@ import { manilaToday, now } from "@/lib/dates";
 import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
 import { billsInMonth } from "@/lib/bills";
 import { borrowingRoom, duesByMonth, savingsTarget, suggestedAllowance, utangCap } from "@/lib/budget";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardTitle, Progress } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { ActionForm } from "@/components/action-form";
@@ -133,6 +134,14 @@ export default async function ProfilePage() {
           <p className="text-xs text-muted-foreground">Set one to sign in on your phone without an email link.</p>
         </div>
         <PasswordForm email={email} />
+      </Card>
+
+      <Card className="flex items-center justify-between gap-3">
+        <div>
+          <p className="font-medium">Your data</p>
+          <p className="text-xs text-muted-foreground">Save a copy of everything. On a phone, open Bulsa in Chrome to download it.</p>
+        </div>
+        <a href="/api/export" download className={buttonVariants({ variant: "outline", className: "shrink-0" })}>Download my data</a>
       </Card>
 
       <Card className="flex items-center justify-between gap-3">

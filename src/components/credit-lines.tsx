@@ -46,7 +46,8 @@ function StatementForm({ c }: { c: CreditLine }) {
   return (
     <ActionForm action={updateCreditLine} success="Statement saved" className="grid grid-cols-2 gap-3">
       <input type="hidden" name="id" value={c.id} />
-      <StatementFields c={c} />
+      {/* Fresh fields after a payment, so an earlier typed balance can't be saved over it. */}
+      <StatementFields key={`${c.balance_centavos}-${c.min_due_centavos}-${c.next_due_date}`} c={c} />
       <SubmitButton className="col-span-2" variant="outline">Save statement</SubmitButton>
     </ActionForm>
   );

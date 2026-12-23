@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { billDues, billEnds, billPaymentsLeft, billRepeat, billsInMonth, nextBillDate } from "./bills.ts";
+import { asksMonthEnd, billDueDay, billDues, billEnds, billPaymentsLeft, billRepeat, billsInMonth, nextBillDate } from "./bills.ts";
 import type { Bill } from "./types.ts";
 
 const adv: Bill = {
@@ -46,4 +46,17 @@ test("a custom interval carries through due dates, totals and the end", () => {
   assert.equal(billsInMonth([b], "2027-06"), 800000);
   assert.equal(billsInMonth([b], "2027-05"), 0);
   assert.equal(billRepeat(5), "Every 5 mo");
+});
+
+test("month end is asked about, not guessed", () => {
+  assert.ok(asksMonthEnd("2027-02-28") && asksMonthEnd("2027-04-30"));
+  assert.ok(!asksMonthEnd("2028-02-28") && !asksMonthEnd("2027-01-31") && !asksMonthEnd("2027-04-15") && !asksMonthEnd(""));
+  assert.ok(asksMonthEnd("2027-02-28", "2027-02-28", 31) && asksMonthEnd("2027-02-28", "2027-02-28", 28));
+  assert.ok(!asksMonthEnd("2027-02-28", "2027-02-28", 30));
+  assert.equal(billDueDay("2027-04-30", null, true), 31);
+  assert.equal(billDueDay("2027-04-30", null, false), 30);
+  assert.equal(billDueDay("2027-04-15", null, null), 15);
+  assert.equal(billDueDay("2027-02-28", "2027-02-28", null), null);
+  assert.equal(billDueDay("2027-02-28", "2027-02-28", false), 28);
+  assert.equal(billDueDay("2027-03-05", "2027-02-28", null), 5);
 });

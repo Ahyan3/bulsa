@@ -12,6 +12,6 @@ for m in supabase/migrations/*.sql; do
   [[ $m == *_loan_bills.sql ]] && files+=(-f supabase/tests/loans_before.sql)
   files+=(-f "$m")
   # Running it twice must change nothing.
-  [[ $m == *_loan_bills.sql ]] && files+=(-f "$m")
+  [[ $m == *_loan_bills.sql || $m == *_safer_saves.sql ]] && files+=(-f "$m")
 done
 psql "$PGURL" -q -v ON_ERROR_STOP=1 -c '\c bulsa_test' -f supabase/tests/shim.sql "${files[@]}" -f supabase/tests/flows.sql | grep "ALL CHECKS PASSED"

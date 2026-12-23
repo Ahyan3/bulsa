@@ -9,9 +9,12 @@ import { cn } from "@/lib/utils";
 
 const PULL = 72; // How far to drag before letting go refreshes.
 
+const STALE_MS = 5 * 60_000;
+
+const manilaDay = (at: number) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(at);
+
 function timeText(at: number) {
-  const day = (d: number) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(d);
-  const today = day(at) === day(Date.now());
+  const today = manilaDay(at) === manilaDay(Date.now());
   return new Intl.DateTimeFormat("en-PH", {
     timeZone: TZ,
     hour: "numeric",
@@ -78,6 +81,13 @@ export function ConnectionBar() {
 
   const onRefresh = useEffectEvent(refresh);
   const onBack = useEffectEvent(reload);
+  // Reopened after a while, or on another day: what's due, "today" and the balances may all have changed.
+  const onReturn = useEffectEvent(() => {
+    const at = connection().loadedAt;
+    if (!at || (Date.now() - at < STALE_MS && manilaDay(at) === manilaDay(Date.now()))) return;
+    if (document.querySelector("dialog[open]") || document.activeElement?.matches("input, textarea, select")) return;
+    startRefresh(() => router.refresh());
+  });
 
   useEffect(() => {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
@@ -94,6 +104,7 @@ export function ConnectionBar() {
       if (document.visibilityState !== "visible") return;
       const ok = await canReach();
       if (ok && connection().offline) onBack();
+      else if (ok) onReturn();
       else if (!ok) setOffline(true);
     };
     const down = () => setOffline(true);

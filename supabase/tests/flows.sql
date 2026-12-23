@@ -1,6 +1,6 @@
 -- Run after shim.sql + migrations. Exits non-zero on the first failed check.
 \set ON_ERROR_STOP on
-insert into auth.users values ('11111111-1111-1111-1111-111111111111'), ('22222222-2222-2222-2222-222222222222');
+insert into auth.users values ('11111111-1111-1111-1111-111111111111'), ('22222222-2222-2222-2222-222222222222'), ('55555555-5555-5555-5555-555555555555');
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
@@ -211,6 +211,98 @@ do $$ begin
   assert (select count(*) from transactions where category='Loan') = 0, 'loan income gone';
 end $$;
 
+-- Safer saves. The same request id saves once, and a failed save can be tried again with it.
+select set_config('request.jwt.claim.sub', '55555555-5555-5555-5555-555555555555', false);
+insert into wallets (name, type, balance_centavos) values ('W1','ewallet',1000000), ('W2','bank',0);
+insert into lenders (name, kind) values ('Line','credit_line'), ('SPayLater','bnpl'), ('Short','cash_loan');
+create temp view w as select id, name, balance_centavos b from wallets;
+do $$
+declare
+  r uuid[] := array(select gen_random_uuid() from generate_series(1, 7));
+  w1 uuid := (select id from w where name='W1');
+  w2 uuid := (select id from w where name='W2');
+  line uuid := (select id from lenders where name='Line');
+  spl uuid := (select id from lenders where name='SPayLater');
+  short uuid := (select id from lenders where name='Short');
+  a uuid; first uuid;
+begin
+  first := record_cash(r[1], w1, 'expense', 100, 'Food', null, null);
+  assert record_cash(r[1], w1, 'expense', 100, 'Food', null, null) = first, 'retry returns the first one';
+  perform transfer_between(r[2], w1, w2, 1000, null);
+  perform transfer_between(r[2], w1, w2, 1000, null);
+  assert (select b from w where name='W1') = 998900 and (select b from w where name='W2') = 1000, 'saved once';
+  first := create_utang(r[3], short, 'S', 1000, 1000, 1, '15d', '2026-12-01', '2026-12-15');
+  assert create_utang(r[3], short, 'S', 1000, 1000, 1, '15d', '2026-12-01', '2026-12-15') = first, 'utang once';
+  first := add_loan(r[4], short, 'L', 5000, 6000, 1, '2026-12-01', '2027-01-15', w1);
+  assert add_loan(r[4], short, 'L', 5000, 6000, 1, '2026-12-01', '2027-01-15', w1) = first, 'loan once';
+  assert (select b from w where name='W1') = 1003900, 'loan cash once';
+  perform add_paylater_purchase(r[5], spl, 'P', 300, 300, 1, '2026-12-01', '2027-01-15', true, 'Shopping', null);
+  perform add_paylater_purchase(r[5], spl, 'P', 300, 300, 1, '2026-12-01', '2027-01-15', true, 'Shopping', null);
+  assert (select count(*) from paylater_purchases) = 2 and (select sum(amount_centavos) from installments) = 7300, 'purchase once';
+  begin
+    perform record_cash(r[6], w1, 'expense', 0, null, null, null);
+    raise exception 'should not reach';
+  exception when others then assert sqlerrm = 'amount must be more than 0', sqlerrm;
+  end;
+  assert record_cash(r[6], w1, 'income', 100, null, null, null) is not null, 'id is free after a failure';
+
+  -- Allowance: only the payout that was on screen
+  insert into allowances (wallet_id, amount_centavos, schedule_days, next_date) values (w2, 500, '{15,31}', '2027-01-31') returning id into a;
+  assert receive_allowance(a, '2027-01-31', null) = '2027-02-15', 'received';
+  begin
+    perform receive_allowance(a, '2027-01-31', null);
+    raise exception 'should not reach';
+  exception when others then assert sqlerrm like 'this payout was already%', sqlerrm;
+  end;
+  assert (select b from w where name='W2') = 1500, 'allowance once';
+
+  -- Credit line: extra payments leave the date alone, and undo goes back step by step
+  insert into credit_lines (lender_id, name, balance_centavos, min_due_centavos, due_day, next_due_date) values (line, 'Line', 10000, 2000, 31, '2027-01-31');
+  perform pay_credit_line(r[7], (select id from credit_lines), w1, 2000);
+  perform pay_credit_line(r[7], (select id from credit_lines), w1, 2000);
+  assert (select (balance_centavos, min_due_centavos, next_due_date) from credit_lines) = (8000::bigint, 0::bigint, '2027-02-28'::date), 'minimum paid once';
+end $$;
+select pay_credit_line((select id from credit_lines), (select id from w where name='W1'), 500);
+do $$ begin
+  assert (select (balance_centavos, next_due_date) from credit_lines) = (7500::bigint, '2027-02-28'::date), 'extra payment keeps the date';
+  begin
+    perform delete_transaction((select id from transactions where credit_line_id is not null and amount_centavos = 2000));
+    raise exception 'should not reach';
+  exception when others then assert sqlerrm = 'undo the latest payment first', sqlerrm;
+  end;
+end $$;
+select delete_transaction((select id from transactions where credit_line_id is not null and amount_centavos = 500));
+select delete_transaction((select id from transactions where credit_line_id is not null));
+do $$ begin
+  assert (select (balance_centavos, min_due_centavos, next_due_date) from credit_lines) = (10000::bigint, 2000::bigint, '2027-01-31'::date), 'credit line back';
+  assert (select b from w where name='W1') = 1004000, 'wallet back';
+end $$;
+-- A minimum typed higher than the balance doesn't outlive the balance
+update credit_lines set min_due_centavos = 20000;
+select pay_credit_line((select id from credit_lines), (select id from w where name='W1'), 10000);
+do $$ begin
+  assert (select (balance_centavos, min_due_centavos) from credit_lines) = (0::bigint, 0::bigint), 'nothing owed, nothing due';
+end $$;
+-- A new statement entered after a payment stays when that payment is undone
+update credit_lines set balance_centavos = 3000, min_due_centavos = 700, next_due_date = '2027-03-31';
+select delete_transaction((select id from transactions where credit_line_id is not null));
+do $$ begin
+  assert (select (balance_centavos, min_due_centavos, next_due_date) from credit_lines) = (13000::bigint, 700::bigint, '2027-03-31'::date), 'newer statement stays';
+end $$;
+-- Payments: undone on their own page while it exists, deletable once it is gone
+insert into bills (name, amount_centavos, due_day, next_due_date) values ('Gym', 900, 1, '2027-01-01');
+select pay_bill((select id from bills), '2027-01-01', 900, (select id from w where name='W1'));
+do $$ begin
+  perform delete_transaction((select id from transactions where category = 'bill'));
+  raise exception 'should not reach';
+exception when others then assert sqlerrm like 'undo this payment from its%', sqlerrm;
+end $$;
+delete from bills;
+select delete_transaction((select id from transactions where category = 'bill'));
+do $$ begin
+  assert (select b from w where name='W1') = 1004000, 'orphan payment refunded';
+end $$;
+
 -- RLS: user 2 sees nothing and cannot touch user 1 rows
 select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
 do $$ begin
@@ -220,6 +312,7 @@ do $$ begin
   assert (select count(*) from settings) = 0, 'rls settings';
   assert (select count(*) from bills) = 0, 'rls bills';
   assert (select count(*) from paylater_purchases) = 0, 'rls purchases';
+  assert (select count(*) from saved_requests) = 0, 'rls requests';
 end $$;
 do $$ begin
   perform pay_installment((select id from installments limit 1), (select id from wallets limit 1));
@@ -268,5 +361,18 @@ begin
   assert (select count(*) from transactions t join installments i on i.id = t.installment_id where t.type = 'payment' and i.utang_id = v) = 1, 'loan payment kept';
   assert (select balance_centavos from wallets where name = 'LoanCash') = 300000 - 190330, 'loan wallet untouched';
   assert (select (monthly_bills, title, frequency) from utangs where lender_id = '44444444-0000-0000-0000-000000000002') = (false, 'Quick cash'::text, '15d'::text), '15-day plan left alone';
+end $$;
+-- Every table: row level security on, an owner, four rules, and nothing for people who aren't signed in.
+do $$
+declare t record;
+begin
+  for t in select c.oid, c.relname, c.relrowsecurity from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' loop
+    assert t.relrowsecurity, t.relname || ': row level security is off';
+    assert (select count(*) from pg_policies where schemaname = 'public' and tablename = t.relname) = 4, t.relname || ': needs four policies';
+    assert exists (select 1 from pg_attribute where attrelid = t.oid and attname = 'user_id' and attnotnull), t.relname || ': no user_id';
+    assert not has_table_privilege('anon', t.oid, 'select, insert, update, delete, truncate'), t.relname || ': open to anon';
+    assert not has_table_privilege('authenticated', t.oid, 'truncate'), t.relname || ': can be truncated';
+  end loop;
+  assert not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and (prosecdef or has_function_privilege('anon', oid, 'execute'))), 'function open to anon or skipping RLS';
 end $$;
 \echo ALL CHECKS PASSED

@@ -9,7 +9,7 @@ import { DEFAULT_LENDERS, type Frequency, type ToastMessage } from "@/lib/types"
 import { WALLET_CHOICES } from "@/lib/brands";
 import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
 import { monthLabel, monthsOverCap, suggestedAllowance, utangCap } from "@/lib/budget";
-import { billsInMonth } from "@/lib/bills";
+import { billDueDay, billsInMonth } from "@/lib/bills";
 import { planInstallments } from "@/lib/schedule";
 import { isPayLater, LATER_PREFIX } from "@/lib/paylater";
 import { formatDate, manilaToday, nextPayday } from "@/lib/dates";
@@ -53,6 +53,16 @@ function check(error: { message: string; code?: string } | null) {
     throw new FormError(dbErrorText(error));
   }
 }
+/** Same id when the form is sent again after a dropped connection, so the database can tell. */
+function requestId(fd: FormData) {
+  const id = str(fd, "request_id");
+  return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id : crypto.randomUUID();
+}
+/** For a new row whose id is the request's: when that id is already there, the first try did save. */
+function checkNew(error: { message: string; code?: string } | null) {
+  if (error?.code === "23505" && error.message.includes('_pkey"')) return;
+  check(error);
+}
 function refresh() {
   revalidatePath("/", "layout");
 }
@@ -65,7 +75,9 @@ export async function addUsualWallets(_prev: ActionState, fd: FormData): Promise
     const rows = WALLET_CHOICES.filter((w) => ticked.has(w.name)).map(({ name, type }) => ({ name, type }));
     if (!rows.length) throw new FormError("Tick at least one wallet");
     const supabase = await createClient();
-    check((await supabase.from("wallets").insert(rows)).error);
+    const have = new Set((must(await supabase.from("wallets").select("name")) ?? []).map((w) => w.name));
+    const missing = rows.filter((w) => !have.has(w.name));
+    if (missing.length) check((await supabase.from("wallets").insert(missing)).error);
     refresh();
     return { text: `${plural(rows.length, "wallet")} added`, detail: "Now set how much is in each one." };
   });
@@ -78,7 +90,7 @@ export async function addWallet(_prev: ActionState, fd: FormData): Promise<Actio
     if (!name) throw new FormError("Wallet name is required");
     const balance = money(fd, "balance", "Balance", true);
     const supabase = await createClient();
-    check((await supabase.from("wallets").insert({ name, type, balance_centavos: balance })).error);
+    checkNew((await supabase.from("wallets").insert({ id: requestId(fd), name, type, balance_centavos: balance })).error);
     refresh();
   });
 }
@@ -121,7 +133,7 @@ export async function addLender(_prev: ActionState, fd: FormData): Promise<Actio
     const kind = str(fd, "kind");
     if (!name) throw new FormError("Lender name is required");
     const supabase = await createClient();
-    check((await supabase.from("lenders").insert({ name, kind })).error);
+    checkNew((await supabase.from("lenders").insert({ id: requestId(fd), name, kind })).error);
     refresh();
   });
 }
@@ -172,6 +184,8 @@ export async function createUtang(_prev: ActionState, fd: FormData): Promise<Act
         p_months: count,
         p_borrowed_on: start,
         p_first_due: firstDue,
+        p_wallet_id: null,
+        p_request_id: requestId(fd),
       });
       check(added.error);
       refresh();
@@ -187,6 +201,7 @@ export async function createUtang(_prev: ActionState, fd: FormData): Promise<Act
       p_frequency: frequency,
       p_start_date: start,
       p_first_due: firstDue,
+      p_request_id: requestId(fd),
     });
     check(error);
     refresh();
@@ -273,7 +288,7 @@ export async function addAllowance(_prev: ActionState, fd: FormData): Promise<Ac
   return run(async () => {
     const row = { ...allowanceFields(fd), auto_amount: str(fd, "auto_amount") === "on" };
     const supabase = await createClient();
-    check((await supabase.from("allowances").insert(row)).error);
+    checkNew((await supabase.from("allowances").insert({ id: requestId(fd), ...row })).error);
     refresh();
   });
 }
@@ -284,7 +299,11 @@ export async function updateAllowance(_prev: ActionState, fd: FormData): Promise
     // Without a salary the form has no "Adjust to my salary" box, so that setting stays as it is.
     const auto = str(fd, "has_auto") ? { auto_amount: str(fd, "auto_amount") === "on" } : {};
     const supabase = await createClient();
-    check((await supabase.from("allowances").update({ ...row, ...auto }).eq("id", str(fd, "id"))).error);
+    // Only from the date that was on screen: an old form must not bring back a payout that was already received.
+    const saved = must(
+      await supabase.from("allowances").update({ ...row, ...auto }).eq("id", str(fd, "id")).eq("next_date", date(fd, "old_next_date", "Next allowance date")).select("id"),
+    );
+    if (!saved?.length) throw new FormError("This schedule changed after you opened it. Refresh the page, then edit it again.");
     refresh();
   });
 }
@@ -309,9 +328,10 @@ export async function skipAllowance(_prev: ActionState, fd: FormData): Promise<A
 export async function receiveAllowance(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     const id = str(fd, "id");
+    const from = date(fd, "next_date", "Next allowance date");
     const supabase = await createClient();
     const amount = await autoAmountFor(supabase, id);
-    check((await supabase.rpc("receive_allowance", { p_allowance_id: id, p_amount: amount })).error);
+    check((await supabase.rpc("receive_allowance", { p_allowance_id: id, p_next_date: from, p_amount: amount })).error);
     refresh();
   });
 }
@@ -368,6 +388,7 @@ async function payLater(supabase: Supabase, fd: FormData, lenderId: string, amou
     p_log: log,
     p_category: category,
     p_note: note,
+    p_request_id: requestId(fd),
   });
   check(error);
   refresh();
@@ -417,6 +438,7 @@ export async function addLoan(_prev: ActionState, fd: FormData): Promise<ActionS
           p_borrowed_on: on,
           p_first_due: firstDue,
           p_wallet_id: walletId === "none" ? null : walletId,
+          p_request_id: requestId(fd),
         })
       ).error,
     );
@@ -477,6 +499,7 @@ export async function recordCash(_prev: ActionState, fd: FormData): Promise<Acti
           p_category: str(fd, "category"),
           p_note: str(fd, "note"),
           p_on: on || null,
+          p_request_id: requestId(fd),
         })
       ).error,
     );
@@ -494,7 +517,7 @@ export async function transfer(_prev: ActionState, fd: FormData): Promise<Action
     if (amount <= 0) throw new FormError("Amount must be more than ₱0");
     const supabase = await createClient();
     check(
-      (await supabase.rpc("transfer_between", { p_from: from, p_to: to, p_amount: amount, p_note: str(fd, "note") }))
+      (await supabase.rpc("transfer_between", { p_from: from, p_to: to, p_amount: amount, p_note: str(fd, "note"), p_request_id: requestId(fd) }))
         .error,
     );
     refresh();
@@ -576,7 +599,7 @@ export async function addCreditLine(_prev: ActionState, fd: FormData): Promise<A
     const lender = must(await supabase.from("lenders").select("name").eq("id", lenderId).maybeSingle());
     const name = str(fd, "name") || lender?.name.replace(/^GCash /, "");
     if (!name) throw new FormError("Name is required");
-    check((await supabase.from("credit_lines").insert({ lender_id: lenderId, name, ...creditFields(fd) })).error);
+    checkNew((await supabase.from("credit_lines").insert({ id: requestId(fd), lender_id: lenderId, name, ...creditFields(fd) })).error);
     refresh();
   });
 }
@@ -596,7 +619,7 @@ export async function payCreditLine(_prev: ActionState, fd: FormData): Promise<A
     const amount = money(fd, "amount", "Amount");
     const supabase = await createClient();
     check(
-      (await supabase.rpc("pay_credit_line", { p_credit_line_id: str(fd, "id"), p_wallet_id: walletId, p_amount: amount }))
+      (await supabase.rpc("pay_credit_line", { p_credit_line_id: str(fd, "id"), p_wallet_id: walletId, p_amount: amount, p_request_id: requestId(fd) }))
         .error,
     );
     refresh();
@@ -635,11 +658,15 @@ function billFields(fd: FormData) {
   return { name, amount_centavos: amount, interval_months: interval, payments_total: total, payments_made: made, next_due_date: next };
 }
 
+/** The answer to "Always due on the last day of the month", or null when it wasn't asked. */
+const monthEnd = (fd: FormData) => (str(fd, "has_month_end") ? str(fd, "month_end") === "on" : null);
+
 export async function addBill(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     const row = billFields(fd);
     const supabase = await createClient();
-    check((await supabase.from("bills").insert({ ...row, due_day: Number(row.next_due_date.slice(8)) })).error);
+    const due_day = billDueDay(row.next_due_date, null, monthEnd(fd));
+    checkNew((await supabase.from("bills").insert({ id: requestId(fd), ...row, due_day })).error);
     refresh();
     return { text: `${row.name} added`, detail: `Next due ${formatDate(row.next_due_date, true)}` };
   });
@@ -648,17 +675,19 @@ export async function addBill(_prev: ActionState, fd: FormData): Promise<ActionS
 export async function updateBill(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     const row = billFields(fd);
-    // Only a new date changes the due day: a bill due every 31st shows Feb 28 in February.
-    const moved = row.next_due_date !== str(fd, "old_due_date");
+    const was = date(fd, "old_due_date", "Next due date");
+    const day = billDueDay(row.next_due_date, was, monthEnd(fd));
     const supabase = await createClient();
-    check(
-      (
-        await supabase
-          .from("bills")
-          .update({ ...row, ...(moved ? { due_day: Number(row.next_due_date.slice(8)) } : {}) })
-          .eq("id", str(fd, "id"))
-      ).error,
+    // Only from the due date that was on screen: an old form must not bring back a payment that was already made.
+    const saved = must(
+      await supabase
+        .from("bills")
+        .update({ ...row, ...(day != null ? { due_day: day } : {}) })
+        .eq("id", str(fd, "id"))
+        .eq("next_due_date", was)
+        .select("id"),
     );
+    if (!saved?.length) throw new FormError("This bill changed after you opened it. Refresh the page, then edit it again.");
     refresh();
   });
 }

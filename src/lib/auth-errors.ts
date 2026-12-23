@@ -3,6 +3,7 @@ export const AUTH_ERRORS = {
   email: "Enter a valid email.",
   no_password: "Enter your password, or tap Email me a link instead.",
   bad_login: "Wrong email or password. If you haven't set a password yet, use the email link.",
+  no_account: "No Bulsa account uses that email. Check the spelling.",
   expired: "That link has expired or was already used. Ask for a new one below.",
   other_browser: "That link was asked for somewhere else. Ask for a new one here, then open it in this same browser or app.",
   too_many: "Too many tries. Wait a few minutes, then try again.",
@@ -22,6 +23,9 @@ export function authErrorKey(error: { code?: string | null; name?: string; statu
   switch (error.code) {
     case "invalid_credentials":
       return "bad_login";
+    case "otp_disabled":
+    case "signup_disabled":
+      return "no_account";
     case "otp_expired":
     case "flow_state_expired":
     case "flow_state_not_found":

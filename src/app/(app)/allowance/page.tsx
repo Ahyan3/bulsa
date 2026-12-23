@@ -70,6 +70,7 @@ function EditAllowance({ a, ...props }: FieldProps & { a: Schedule }) {
   return (
     <ActionForm action={updateAllowance} success="Schedule saved" className="grid grid-cols-2 gap-3">
       <input type="hidden" name="id" value={a.id} />
+      <input type="hidden" name="old_next_date" value={a.next_date} />
       <AllowanceFields key={`${a.next_date}-${a.amount_centavos}-${a.auto_amount}`} a={a} {...props} />
       <SubmitButton className="col-span-2">Save</SubmitButton>
     </ActionForm>
@@ -164,6 +165,7 @@ export default async function AllowancePage() {
             </p>
             <ActionForm action={receiveAllowance} success={`${a.name} added to ${walletName.get(a.wallet_id) ?? "your wallet"}`}>
               <input type="hidden" name="id" value={a.id} />
+              <input type="hidden" name="next_date" value={a.next_date} />
               <SubmitButton pendingText="Adding…">Received</SubmitButton>
             </ActionForm>
           </div>

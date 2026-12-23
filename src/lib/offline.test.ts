@@ -1,0 +1,32 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { EXPORT_TABLES } from "./export.ts";
+
+const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+const list = (path: string) => readdirSync(new URL(`../../${path}`, import.meta.url), { recursive: true }).map(String);
+const sw = read("public/sw.js");
+const pages = list("src/app/(app)").filter((f) => f.endsWith("page.tsx"));
+
+test("the offline copies keep their names, so an update doesn't lose what is saved on the phone", () => {
+  assert.match(sw, /const PAGES = "bulsa-pages";/);
+  assert.match(sw, /const FILES = "bulsa-files";/);
+});
+
+test("every screen is saved for offline use", () => {
+  const main: string[] = JSON.parse(/const MAIN = (\[.*?\]);/.exec(sw)![1]);
+  const page = new RegExp(/const PAGE = \/(.*)\/;/.exec(sw)![1]);
+  assert.ok(pages.length >= 8);
+  for (const f of pages) {
+    const path = `/${f.replaceAll("\\", "/").replace(/\/?page\.tsx$/, "")}`;
+    if (path.includes("[")) assert.match(path.replace(/\[.*?\]/, "1b2c-3d"), page, `${path} is missing from PAGE in sw.js`);
+    else assert.ok(main.includes(path) && page.test(path), `${path} is missing from MAIN or PAGE in sw.js`);
+    assert.match(read(`src/app/(app)/${f}`), /<LoadedAt /, `${path} needs <LoadedAt>, or it is never saved`);
+  }
+});
+
+test("every table is in the download", () => {
+  const sql = list("supabase/migrations").map((f) => read(`supabase/migrations/${f}`)).join("\n");
+  const tables = [...sql.matchAll(/create table (?:if not exists )?public\.(\w+)/g)].map((m) => m[1]);
+  assert.deepEqual(new Set(tables.filter((t) => t !== "saved_requests")), new Set(EXPORT_TABLES));
+});

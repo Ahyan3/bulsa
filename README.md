@@ -4,10 +4,11 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 
 ## Setup
 
-1. Copy `.env.example` to `.env.local` and fill in the Supabase URL and publishable key.
+1. Make `.env.local` with `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
 2. Apply `supabase/migrations/*.sql` to the Supabase project, in name order.
 3. In Supabase Auth > URL Configuration, set Site URL to the deployed URL and add `<url>/auth/callback` (and `http://localhost:3000/auth/callback`) to Redirect URLs.
-4. `npm install && npm run dev`.
+4. In Supabase Auth > Sign In / Providers, turn off "Allow new users to sign up" once your own account exists. The app itself only signs in accounts that already exist.
+5. `npm install && npm run dev`.
 
 ## Features
 
@@ -20,7 +21,7 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
   - SPayLater and TikTok PayLater: "Add purchase", or Paid from when logging spending (`add_paylater_purchase`). The spending has no wallet and is tied to the purchase by `purchase_id`, so no balance moves until a bill is paid.
   - Everyone else: "Add loan" (`add_loan`). The cash can go into a wallet, as income tied by `purchase_id`. In a month that already has a bill, the earlier due date wins.
   - Plans paid every 15 or 30 days stay on their own, one utang each.
-- Activity: spending, income and transfers between wallets, with this month's totals; delete reverses the balance change.
+- Activity: spending, income and transfers between wallets, with this month's totals; delete reverses the balance change, and undoes the latest payment on a credit line.
 - Allowance: schedule by days of month (e.g. 15, 30) with a Received button; savings buffer.
 
 - Profile: name, monthly salary, utang cap % and savings %. The cap warns before new utang goes over it, and "Auto" allowances get salary − this month's dues and bills − savings, split per payout.
@@ -31,6 +32,7 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 - Light / Dark / Auto theme, saved per device.
 - Fill from screenshot: utang, credit line, spending and wallet forms read a screenshot with AI (Vercel AI Gateway, `anthropic/claude-haiku-5.5`; override with `BULSA_EXTRACT_MODEL`). On Vercel it authenticates with the project's OIDC token; locally set `AI_GATEWAY_API_KEY`.
 
+- Download my data (Profile): one JSON file with every entry (`/api/export`). A new table goes in `src/lib/export.ts`.
 - Password sign-in: set it in Profile. The emailed link still works.
 
 ## Phone and computer
@@ -52,13 +54,13 @@ One set of pages. Below 1024px wide (Tailwind `lg`) it is the phone layout and A
 - `src/lib/connection.ts` knows if the phone is offline and when the numbers on screen were loaded. `ActionForm` disables itself offline, so nothing can be entered and lost.
 - Every page renders `<LoadedAt>` after its data. A page without it (an error page, say) is never saved. New pages need it, plus an entry in `MAIN` and `PAGE` in `sw.js`.
 - The copies are deleted on sign-out and on the sign-in page.
-- Pull down at the top of a page to load new numbers.
+- Pull down at the top of a page to load new numbers. They also reload by themselves when Bulsa is reopened after 5 minutes or on another day.
 
 ## Android app (`android/`)
 
 A small native app that opens the live site full screen. Tapping the emailed link opens a browser page whose "Open Bulsa" button finishes sign-in in the app; "Paste sign-in link" (or sharing the link to Bulsa) also works. It adds screenshot upload, an offline page for when nothing is saved yet, a back button that closes dialogs first, and a 9 AM Manila reminder for dues that are late or due within 3 days. Reminders use the list from the last time the app was open.
 
-Build with `android/build.sh` (JDK 17+, Android SDK platform 35 and build-tools 35.0.0). It uses no Gradle and no libraries. Raise `VERSION_CODE` for each release and sign with the same keystore, which is kept outside this repo; a different key means uninstalling first.
+Build with `android/build.sh` (JDK 17+, Android SDK platform 35 and build-tools 35.0.0). It uses no Gradle and no libraries. Raise `VERSION_CODE` for each release and sign with the same keystore, which is kept outside this repo; a different key means uninstalling first. Keep a second copy of the keystore and its password: Android has no way to replace them.
 
 ## Logo
 
@@ -66,7 +68,7 @@ The pocket b with a coin. `src/components/logo.tsx` draws it in the app, colored
 
 ## Tests
 
-- `npm test`: money, date, budget and error-message helpers.
+- `npm test`: money, date, budget and error-message helpers, and that every screen is saved for offline use.
 - `android/build.sh` runs the app's link and reminder checks before it builds.
 - `PGURL=postgres://... npm run test:db`: applies the migration to a throwaway local Postgres and checks installments, payments, allowance dates, transfers, credit lines, bills and RLS isolation.
 
@@ -74,5 +76,7 @@ The pocket b with a coin. `src/components/logo.tsx` draws it in the app, colored
 
 - Money is integer centavos (`bigint`), shown as ₱1,234.50.
 - Due dates are `date`, computed in Asia/Manila.
-- Every table has `user_id` + RLS. Only the publishable key is used; never the service role key.
+- Every table has `user_id` + RLS, and nothing is granted to people who aren't signed in. `npm run test:db` fails if a new table misses this. Only the publishable key is used; never the service role key.
+- A retry never saves twice: `ActionForm` sends a `request_id`, kept while the same values are sent again after a failure. New functions that add something take `p_request_id` (`start_request` in `20261224000000_safer_saves.sql`); plain inserts use it as the row's id.
+- Forms that move a date send the one that was on screen, and nothing changes if it has moved since.
 - Paying, undoing and receiving allowance run as Postgres functions (`security invoker`) so balance and history update together.

@@ -6,6 +6,7 @@ test("Supabase errors map to plain ones", () => {
   assert.equal(authErrorKey({ name: "AuthPKCECodeVerifierMissingError", status: 400 }), "other_browser");
   assert.equal(authErrorKey({ code: "bad_code_verifier" }), "other_browser");
   assert.equal(authErrorKey({ code: "otp_expired" }), "expired");
+  assert.equal(authErrorKey({ code: "otp_disabled", status: 422 }), "no_account");
   assert.equal(authErrorKey({ code: "invalid_credentials", status: 400 }), "bad_login");
   assert.equal(authErrorKey({ status: 429 }), "too_many");
   assert.equal(authErrorKey({}), "unknown");
