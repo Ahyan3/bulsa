@@ -10,6 +10,14 @@ export function manilaToday(): string {
   }).format(new Date());
 }
 
+/** The current time, for "Updated 2:15 PM". */
+export const now = () => Date.now();
+
+/** Manila date of a timestamp from the database. */
+export function manilaDate(timestamp: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(timestamp));
+}
+
 export function addDays(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useConnection } from "@/lib/connection";
 import { cn } from "@/lib/utils";
 
 /**
@@ -61,30 +62,44 @@ export function FormDialog({
   label,
   title = label,
   variant = "row",
+  icon,
   stay,
   children,
 }: {
   label: string;
   /** Dialog heading, when it should differ from the button. */
   title?: string;
-  variant?: "row" | "link";
+  variant?: "row" | "link" | "tile";
+  /** Path of the icon on a tile. */
+  icon?: string;
   /** Keep it open after saving, for lists where several rows are edited in one go. */
   stay?: boolean;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  // Links open details too, which are fine to read offline. Rows and tiles only hold a form.
+  const blocked = useConnection().offline && variant !== "link";
   return (
     <>
       <button
         type="button"
         aria-haspopup="dialog"
+        disabled={blocked}
         onClick={() => setOpen(true)}
         className={cn(
-          variant === "row"
+          "disabled:cursor-not-allowed disabled:opacity-50",
+          variant === "tile"
+            ? "press flex min-h-20 w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-1 py-2 text-center text-xs font-medium shadow-sm hover:bg-muted/40"
+            : variant === "row"
             ? "flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-left font-medium shadow-sm hover:bg-muted/40"
             : "flex min-h-9 w-fit items-center text-sm font-medium text-primary",
         )}
       >
+        {variant === "tile" && (
+          <svg viewBox="0 0 24 24" className="h-6 w-6 text-primary" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d={icon} />
+          </svg>
+        )}
         {label}
         {variant === "row" && <span aria-hidden className="text-xl leading-none text-muted-foreground">+</span>}
       </button>

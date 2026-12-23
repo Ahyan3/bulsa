@@ -1,37 +1,20 @@
 import Link from "next/link";
 import { ConfirmButton } from "@/components/confirm-button";
-import { BrandLogo } from "@/components/brand-logo";
+import { ActivityLine } from "@/components/activity-line";
+import { ACTIVITY_COLUMNS, activityText, type ActivityRow } from "@/lib/activity";
 import { must } from "@/lib/errors";
+import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
 import { formatPeso } from "@/lib/money";
-import { addDays, formatDate, manilaToday } from "@/lib/dates";
+import { addDays, formatDate, manilaToday, now } from "@/lib/dates";
 import { Card } from "@/components/ui/card";
 import { FormDialog } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { CashForm, TransferForm } from "@/components/cash-forms";
-import { EXPENSE_CATEGORIES, type Transaction, type Wallet } from "@/lib/types";
+import type { Wallet } from "@/lib/types";
 import { deleteTransaction } from "../actions";
 
 export const metadata = { title: "Activity" };
-
-type Row = Transaction & {
-  installment: { seq: number; utang: { title: string; lender: { name: string } | null } | null } | null;
-  credit_line: { name: string; lender: { name: string } | null } | null;
-  bill: { name: string } | null;
-};
-
-const EMOJI = new Map(EXPENSE_CATEGORIES.map((c) => [c.name, c.emoji]));
-
-/** Spending shows what it was for. Everything else shows where the money went or came from. */
-function RowIcon({ t, wallets }: { t: Row; wallets: Map<string, Wallet> }) {
-  if (t.type === "expense")
-    return <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-lg">{EMOJI.get(t.category ?? "") ?? "✨"}</span>;
-  if (t.category === "bill") return <BrandLogo name={t.bill?.name ?? t.note ?? "Bill"} />;
-  const lender = t.installment?.utang?.lender?.name ?? t.credit_line?.lender?.name;
-  if (t.type === "payment" && lender) return <BrandLogo name={lender} />;
-  const w = wallets.get((t.type === "transfer" ? t.to_wallet_id : t.wallet_id) ?? "");
-  return w ? <BrandLogo name={w.name} cash={w.type === "cash"} /> : <span aria-hidden className="h-10 w-10 shrink-0 rounded-xl bg-muted" />;
-}
 
 const PAGE = 100;
 
@@ -42,28 +25,28 @@ export default async function ActivityPage() {
   const [txRes, walletRes, monthRes] = await Promise.all([
     supabase
       .from("transactions")
-      .select("id,wallet_id,to_wallet_id,type,amount_centavos,category,installment_id,credit_line_id,bill_id,bill_due_date,occurred_on,note,installment:installments(seq,utang:utangs(title,lender:lenders(name))),credit_line:credit_lines(name,lender:lenders(name)),bill:bills(name)")
+      .select(ACTIVITY_COLUMNS)
       .order("occurred_on", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(PAGE),
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").order("created_at"),
     supabase.from("transactions").select("type,amount_centavos,category").gte("occurred_on", monthStart).in("type", ["expense", "income", "payment"]),
   ]);
-  const txs = (must(txRes) ?? []) as unknown as Row[];
+  const txs = (must(txRes) ?? []) as unknown as ActivityRow[];
   const allWallets = (must(walletRes) ?? []) as Wallet[];
   const wallets = allWallets.filter((w) => !w.archived);
-  const name = new Map(allWallets.map((w) => [w.id, w.name]));
   const walletById = new Map(allWallets.map((w) => [w.id, w]));
   const month = must(monthRes) ?? [];
   const kind = (m: { type: string; category: string | null }) => (m.type === "payment" && m.category === "bill" ? "bill" : m.type);
   const sum = (t: string) => month.filter((m) => kind(m) === t).reduce((s, m) => s + m.amount_centavos, 0);
 
   // group by date
-  const groups = new Map<string, Row[]>();
+  const groups = new Map<string, ActivityRow[]>();
   for (const t of txs) groups.set(t.occurred_on, [...(groups.get(t.occurred_on) ?? []), t]);
 
   return (
     <div className="grid gap-4">
+      <LoadedAt at={now()} />
       <header>
         <h1 className="text-2xl font-bold tracking-tight">Activity</h1>
         <p className="text-sm text-muted-foreground">Spending, income, payments and transfers.</p>
@@ -109,48 +92,20 @@ export default async function ActivityPage() {
         <section key={day} className="grid gap-1">
           <h2 className="px-1 text-xs font-semibold text-muted-foreground">{day === today ? "Today" : day === addDays(today, -1) ? "Yesterday" : formatDate(day, true)}</h2>
           <Card className="divide-y divide-border p-0">
-            {items.map((t) => {
-              const sign = t.type === "income" ? "+" : t.type === "transfer" ? "" : "−";
-              const isBill = t.type === "payment" && t.category === "bill";
-              const label =
-                t.type === "transfer"
-                  ? `${name.get(t.wallet_id ?? "") ?? "?"} → ${name.get(t.to_wallet_id ?? "") ?? "?"}`
-                  : t.type === "payment"
-                    ? (isBill ? (t.bill?.name ?? t.note ?? "Bill") : (t.installment?.utang?.title ?? t.credit_line?.name ?? "Utang payment"))
-                    : t.category === "allowance"
-                      ? (t.note ?? "Allowance")
-                      : t.category || (t.type === "income" ? "Income" : "Spending");
-              const details = [
-                t.type !== "transfer" && (name.get(t.wallet_id ?? "") ?? (isBill ? "Not from a wallet" : "Deleted wallet")),
-                t.type === "payment" && (isBill ? "Bill" : "Utang payment"),
-                t.category === "allowance" ? "Allowance" : !isBill && t.note,
-              ].filter((d) => d && d !== label);
-              return (
-                <div key={t.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                  <RowIcon t={t} wallets={walletById} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{label}</p>
-                    {details.length > 0 && <p className="truncate text-xs text-muted-foreground">{details.join(" · ")}</p>}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <span
-                      className={`text-sm font-semibold tabular ${t.type === "income" ? "text-emerald-600 dark:text-emerald-400" : ""}`}
-                    >
-                      {sign}
-                      {formatPeso(t.amount_centavos)}
-                    </span>
-                    {t.type !== "payment" && (
-                      <ActionForm action={deleteTransaction} success="Deleted. Balance put back.">
-                        <input type="hidden" name="id" value={t.id} />
-                        <ConfirmButton confirm="Delete?" aria-label={`Delete ${label}`} className="-mr-2 min-w-9 justify-center">
-                          ✕
-                        </ConfirmButton>
-                      </ActionForm>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+            {items.map((t) => (
+              <div key={t.id} className="px-4">
+                <ActivityLine t={t} wallets={walletById}>
+                  {t.type !== "payment" && (
+                    <ActionForm action={deleteTransaction} success="Deleted. Balance put back.">
+                      <input type="hidden" name="id" value={t.id} />
+                      <ConfirmButton confirm="Delete?" aria-label={`Delete ${activityText(t, walletById).label}`} className="-mr-2 min-w-9 justify-center">
+                        ✕
+                      </ConfirmButton>
+                    </ActionForm>
+                  )}
+                </ActivityLine>
+              </div>
+            ))}
           </Card>
         </section>
       ))}

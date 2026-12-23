@@ -14,6 +14,9 @@
   --destructive: #c81e1e;
   --destructive-foreground: #ffffff;
   --ring: #0f766e;
+  /* One color per wallet, in order. Checked for color blindness side by side. */
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+  --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
 }
 
 /* Set by the theme script in layout.tsx (system, light or dark). */
@@ -30,6 +33,8 @@
   --destructive: #f87171;
   --destructive-foreground: #450a0a;
   --ring: #2dd4bf;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+  --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
 }
 
 @theme inline {
@@ -54,8 +59,17 @@
 
   :where(a, button, summary):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 0.375rem; }
   a, button, summary { -webkit-tap-highlight-color: transparent; }
+  /* Anything inside a form that needs internet, while there is none. */
+  fieldset:disabled :is(button, input), label:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
+  label:has(input:disabled) input { opacity: 1; }
   summary::-webkit-details-marker { display: none; }
 }
+
+/* Bulsa has its own pull to refresh. */
+html { overscroll-behavior-y: contain; }
+
+/* data-offline is "saved" on a copy kept by sw.js, "live" when the connection dropped while the page was open. */
+html:not([data-offline]) .offline-only, html[data-offline] .online-only { display: none; }
 
 body {
   background: var(--background);

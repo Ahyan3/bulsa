@@ -3,7 +3,9 @@
 import { startTransition, useActionState, useRef } from "react";
 import { unstable_rethrow } from "next/navigation";
 import type { ActionState } from "@/app/(app)/actions";
+import { NeedsInternet } from "@/components/connection";
 import { toast } from "@/components/toast";
+import { canReach, connection, saveForOffline, setOffline } from "@/lib/connection";
 
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>;
 
@@ -37,9 +39,11 @@ export function ActionForm({
       return next;
     } catch (e) {
       unstable_rethrow(e); // redirects
+      void canReach().then((ok) => setOffline(!ok));
       return { error: "The connection dropped. Check if this was saved before you try again." };
     } finally {
       busy.current = false;
+      saveForOffline(true); // Balances may have changed, so the copies on the phone are old.
     }
   }, undefined);
 
@@ -47,7 +51,7 @@ export function ActionForm({
   // keeps the typed values, and the busy flag stops a double tap from paying twice.
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy.current) return;
+    if (busy.current || connection().offline) return;
     busy.current = true;
     const fd = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
     startTransition(() => dispatch(fd));
@@ -55,7 +59,9 @@ export function ActionForm({
 
   return (
     <form ref={ref} action={dispatch} onSubmit={onSubmit}>
-      <div className={className}>{children}</div>
+      <NeedsInternet>
+        <div className={className}>{children}</div>
+      </NeedsInternet>
       {state?.error && (
         <p role="alert" className="mt-2 text-sm text-destructive">
           {state.error}
