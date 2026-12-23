@@ -35,7 +35,7 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 - `src/lib/connection.ts` knows if the phone is offline and when the numbers on screen were loaded. `ActionForm` disables itself offline, so nothing can be entered and lost.
 - Every page renders `<LoadedAt>` after its data. A page without it (an error page, say) is never saved. New pages need it, plus an entry in `MAIN` and `PAGE` in `sw.js`.
 - The copies are deleted on sign-out and on the sign-in page.
-- Pull down at the top of a page, or tap the refresh button, to load new numbers.
+- Pull down at the top of a page to load new numbers.
 
 ## Android app (`android/`)
 
