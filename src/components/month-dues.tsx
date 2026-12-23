@@ -38,7 +38,7 @@ export function MonthDues({ months, salary, cap, capPercent }: { months: MonthDu
                     aria-pressed={on}
                     aria-label={`${monthLabel(m.month)}: ${formatPeso(m.total)} still to pay`}
                     onClick={() => setPicked(m.month)}
-                    className={cn("flex min-w-13 flex-1 flex-col items-center rounded-lg pb-1.5", on && "bg-muted")}
+                    className={cn("flex min-w-13 flex-1 flex-col items-center rounded-lg pb-1.5", on ? "bg-muted" : "lg:hover:bg-muted/60")}
                   >
                     <span className="h-5 text-[0.6875rem] font-semibold leading-5 tabular">{on ? shortPeso(m.total) : ""}</span>
                     <span className="flex items-end" style={{ height: H }}>
@@ -85,7 +85,7 @@ export function MonthDues({ months, salary, cap, capPercent }: { months: MonthDu
         {salary > 0 && months.length > 1 && <p className="text-xs text-muted-foreground">Dashed line: your {formatPeso(salary)} salary.</p>}
       </Card>
       {months.map((m) => (
-        <div key={m.month} hidden={m.month !== current.month} className="grid gap-2 [&[hidden]]:hidden">
+        <div key={m.month} hidden={m.month !== current.month} className="grid gap-2 xl:grid-cols-2 xl:items-start [&[hidden]]:hidden">
           {m.list}
         </div>
       ))}

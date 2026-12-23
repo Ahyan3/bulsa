@@ -38,13 +38,13 @@ export function SafeCard({
         type="button"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className={`press grid gap-1 rounded-xl p-4 text-left shadow-sm ${safe < 0 ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground"}`}
+        className={`press grid gap-1 rounded-xl p-4 text-left shadow-sm lg:p-6 ${safe < 0 ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground"}`}
       >
         <span className="flex items-center justify-between gap-3 text-sm">
           <span>{safe < 0 ? "Short" : "Safe to spend"} until {formatDate(until)}</span>
           <span className="flex items-center gap-1 text-xs font-medium underline underline-offset-2">See how</span>
         </span>
-        <span className="text-4xl font-bold tracking-tight tabular">{formatPeso(Math.abs(safe))}</span>
+        <span className="text-4xl font-bold tracking-tight tabular lg:text-5xl">{formatPeso(Math.abs(safe))}</span>
         {safe > 0 && (
           <span className="text-sm font-medium tabular">
             About {formatPeso(Math.floor(safe / days))} a day for {days === 1 ? "1 day" : `${days} days`}

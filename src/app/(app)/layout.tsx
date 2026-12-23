@@ -8,10 +8,13 @@ import { Toaster } from "@/components/toast";
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <main className="mx-auto max-w-lg px-4 pb-24 pt-6">
-        <ConnectionBar />
-        <Suspense fallback={<PageLoading />}>{children}</Suspense>
-      </main>
+      {/* Phones: one column over a bottom bar. From lg: the bar moves to the left and pages use the width. */}
+      <div className="lg:pl-60">
+        <main className="mx-auto max-w-lg px-4 pb-24 pt-6 lg:max-w-7xl lg:px-8 lg:pb-12 lg:pt-8">
+          <ConnectionBar />
+          <Suspense fallback={<PageLoading />}>{children}</Suspense>
+        </main>
+      </div>
       <Toaster />
       <Suspense fallback={null}>
         <Nav />

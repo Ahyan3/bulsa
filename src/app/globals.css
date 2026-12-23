@@ -63,6 +63,8 @@
   fieldset:disabled :is(button, input), label:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
   label:has(input:disabled) input { opacity: 1; }
   summary::-webkit-details-marker { display: none; }
+  /* Tailwind leaves the arrow cursor on buttons; with a mouse, a hand says "click me". */
+  :where(button:not(:disabled), summary, [type="checkbox"], [type="radio"]) { cursor: pointer; }
 }
 
 /* Bulsa has its own pull to refresh. */
@@ -89,6 +91,14 @@ body {
 .sheet::backdrop { background: rgb(0 0 0 / 0.5); }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(2rem); } }
 html:has(dialog[open]) { overflow: hidden; }
+
+/* From here up it is a computer: side navigation and columns. Same width as Tailwind's lg. */
+@media (min-width: 64rem) {
+  .sheet { animation-name: dialog-in; }
+  @keyframes dialog-in { from { opacity: 0; transform: scale(0.97); } }
+  /* Hiding the scrollbar behind a dialog would shift the page sideways. */
+  html { scrollbar-gutter: stable; }
+}
 
 /* Bars fill from the left. */
 .grow { transform-origin: left; animation: grow 0.5s ease-out backwards; }

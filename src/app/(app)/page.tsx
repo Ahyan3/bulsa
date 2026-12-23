@@ -159,7 +159,7 @@ export default async function Dashboard() {
       </Card>
     ) : c ? (
       <Link key={c.id} href="/utang#credit-lines">
-        <Card>
+        <Card className="hover:bg-muted/40">
           <DueLines title={c.name} lender={c.lender?.name ?? c.name} detail="Minimum due" amount={c.min_due_centavos} date={c.next_due_date} today={today} />
         </Card>
       </Link>
@@ -181,11 +181,15 @@ export default async function Dashboard() {
     ) : null;
 
   return (
-    <div className="grid gap-4">
+    <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-6">
       <LoadedAt at={now()} />
-      <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight">Bulsa</h1>
-        <div className="flex items-center gap-1">
+      <header className="flex items-center justify-between lg:col-span-2">
+        <h1 className="text-2xl font-bold tracking-tight">
+          <span className="lg:hidden">Bulsa</span>
+          <span className="hidden lg:inline">Home</span>
+        </h1>
+        {/* On a computer both are in the sidebar. */}
+        <div className="flex items-center gap-1 lg:hidden">
           <ThemeQuickSwitch />
           <Link
             href="/profile"
@@ -198,7 +202,7 @@ export default async function Dashboard() {
       </header>
 
       {starting && (
-        <Card>
+        <Card className="lg:col-span-2">
           <h2 className="font-semibold">Set up Bulsa</h2>
           <ol className="mt-1 divide-y divide-border text-sm">
             {steps.map((step, n) => (
@@ -219,6 +223,7 @@ export default async function Dashboard() {
         </Card>
       )}
 
+      <div className="contents lg:grid lg:grid-cols-1 lg:gap-6">
       {wallets.length > 0 && (
         <SafeCard balance={totalBalance} lines={dueLines} buffer={buffer} until={horizon} payday={nextAllowance != null} today={today} />
       )}
@@ -226,7 +231,7 @@ export default async function Dashboard() {
       {payNext.length > 0 && (
         <section className="grid gap-2">
           <h2 className="font-semibold">Pay next</h2>
-          {payNext.map((d) => dueCard(d, true))}
+          <div className="grid gap-2 lg:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))] lg:items-start">{payNext.map((d) => dueCard(d, true))}</div>
         </section>
       )}
 
@@ -254,20 +259,22 @@ export default async function Dashboard() {
           />
         )}
       </section>
+      </div>
 
+      <div className="contents lg:grid lg:grid-cols-1 lg:gap-6">
       {wallets.length > 0 && (
         <section className="grid gap-2">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="font-semibold">Wallets <span className="font-normal text-muted-foreground tabular">{formatPeso(totalBalance)}</span></h2>
             <Link href="/wallets" className="-my-2 py-2 text-sm font-medium text-primary">Dashboard</Link>
           </div>
-          <ul aria-label="Wallets" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1">
+          <ul aria-label="Wallets" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 lg:mx-0 lg:grid lg:grid-cols-1 lg:overflow-visible lg:p-0">
             {wallets.map((w) => (
               <li key={w.id} className="shrink-0">
-                <Link href={`/wallets#${w.id}`} className="press flex items-center gap-2 rounded-xl border border-border bg-card py-2 pl-2 pr-3 shadow-sm">
+                <Link href={`/wallets#${w.id}`} className="press flex items-center gap-2 rounded-xl border border-border bg-card py-2 pl-2 pr-3 shadow-sm hover:bg-muted/40 lg:gap-3 lg:pr-4">
                   <BrandLogo name={w.name} cash={w.type === "cash"} />
-                  <span className="grid">
-                    <span className="max-w-32 truncate text-xs text-muted-foreground">{w.name}</span>
+                  <span className="grid lg:flex lg:min-w-0 lg:flex-1 lg:items-center lg:justify-between lg:gap-3">
+                    <span className="max-w-32 truncate text-xs text-muted-foreground lg:text-sm lg:font-medium lg:text-foreground">{w.name}</span>
                     <span className="text-sm font-semibold tabular">{formatPeso(w.balance_centavos)}</span>
                   </span>
                 </Link>
@@ -310,7 +317,7 @@ export default async function Dashboard() {
         </Card>
         {credit.tracked > 0 && (
           <Link href="/utang#available">
-            <Card className="h-full p-3">
+            <Card className="h-full p-3 hover:bg-muted/40">
               <CardTitle>Available credit</CardTitle>
               <p className="text-lg font-semibold tabular">{formatPeso(credit.available)}</p>
               <p className="text-xs text-muted-foreground">of {formatPeso(credit.limit)}</p>
@@ -321,7 +328,7 @@ export default async function Dashboard() {
 
       {back.total > 0 && (
         <Link href="/utang">
-          <Card className="grid gap-2">
+          <Card className="grid gap-2 hover:bg-muted/40">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
               <span className="font-medium">Paid back so far</span>
               <span className="text-muted-foreground tabular">{formatPeso(back.paid)} of {formatPeso(back.total)}</span>
@@ -335,6 +342,7 @@ export default async function Dashboard() {
           </Card>
         </Link>
       )}
+      </div>
     </div>
   );
 }

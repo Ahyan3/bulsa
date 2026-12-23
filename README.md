@@ -29,6 +29,13 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 
 - Password sign-in: set it in Profile. The emailed link still works.
 
+## Phone and computer
+
+One set of pages. Below 1024px wide (Tailwind `lg`) it is the phone layout and Android app: one column over a bottom bar. From `lg` the bar becomes a sidebar and pages use columns, all through `lg:`/`xl:` classes, so a change to one doesn't move the other.
+
+- Column wrappers are `contents lg:grid`: on phones their children sit in the page's own grid, in source order.
+- A page's main buttons go in `<PageActions>`: rows on phones, top right on a computer.
+
 ## Offline and refresh
 
 - `public/sw.js` keeps a read-only copy of the main screens and each utang. Online, every page still comes from the network; the copy is used only when the network fails or takes over 8 seconds. Copies are renewed when the app opens (at most every 5 minutes) and after every change.
