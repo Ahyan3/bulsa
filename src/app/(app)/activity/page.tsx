@@ -99,7 +99,7 @@ export default async function ActivityPage() {
               <div key={t.id} className="px-4">
                 <ActivityLine t={t} wallets={walletById}>
                   {t.type !== "payment" && (
-                    <ActionForm action={deleteTransaction} success={t.installment_id ? "Deleted, and taken off your utang." : "Deleted. Balance put back."}>
+                    <ActionForm action={deleteTransaction} success={t.purchase_id ? "Deleted, and taken off your bills." : "Deleted. Balance put back."}>
                       <input type="hidden" name="id" value={t.id} />
                       <ConfirmButton confirm="Delete?" aria-label={`Delete ${activityText(t, walletById).label}`} className="-mr-2 min-w-9 justify-center">
                         ✕

@@ -5,10 +5,12 @@ export type ActivityRow = Transaction & {
   installment: { seq: number; utang: { title: string; lender: { name: string } | null } | null } | null;
   credit_line: { name: string; lender: { name: string } | null } | null;
   bill: { name: string } | null;
+  /** Spending on a pay-later app. */
+  purchase: { utang: { lender: { name: string } | null } | null } | null;
 };
 
 export const ACTIVITY_COLUMNS =
-  "id,wallet_id,to_wallet_id,type,amount_centavos,category,installment_id,credit_line_id,bill_id,bill_due_date,occurred_on,note,installment:installments(seq,utang:utangs(title,lender:lenders(name))),credit_line:credit_lines(name,lender:lenders(name)),bill:bills(name)";
+  "id,wallet_id,to_wallet_id,type,amount_centavos,category,installment_id,credit_line_id,bill_id,bill_due_date,purchase_id,occurred_on,note,installment:installments(seq,utang:utangs(title,lender:lenders(name))),credit_line:credit_lines(name,lender:lenders(name)),bill:bills(name),purchase:paylater_purchases(utang:utangs(lender:lenders(name)))";
 
 const EMOJI = new Map(EXPENSE_CATEGORIES.map((c) => [c.name, c.emoji]));
 
@@ -39,9 +41,9 @@ export function activityText(t: ActivityRow, wallets: Map<string, Wallet>): { la
           ? (t.note ?? "Allowance")
           : t.category || (t.type === "income" ? "Income" : "Spending");
   const details = [
-    // Spending on a pay-later app has the utang it became instead of a wallet.
+    // Spending on a pay-later app has the app instead of a wallet.
     t.type !== "transfer" &&
-      (name(t.wallet_id) ?? (t.type === "expense" ? t.installment?.utang?.lender?.name : null) ?? (isBill ? "Not from a wallet" : "Deleted wallet or lender")),
+      (name(t.wallet_id) ?? t.purchase?.utang?.lender?.name ?? (isBill ? "Not from a wallet" : "Deleted wallet or lender")),
     t.type === "payment" && (isBill ? "Bill" : "Utang payment"),
     t.category === "allowance" ? "Allowance" : !isBill && t.note,
   ].filter((d) => d && d !== label);

@@ -1,29 +1,26 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { addPurchase } from "@/app/(app)/actions";
+import { ActionForm } from "@/components/action-form";
 import { Choices } from "@/components/choices";
+import { SubmitButton } from "@/components/submit-button";
 import { Input, Label } from "@/components/ui/input";
 import { WalletPicker } from "@/components/wallet-picker";
 import { monthLabel } from "@/lib/budget";
-import { formatDate } from "@/lib/dates";
 import { formatPeso, parsePeso } from "@/lib/money";
 import { firstLaterDue, LATER_PREFIX, type PayLater, type PayLaterLender } from "@/lib/paylater";
 import { planInstallments } from "@/lib/schedule";
 import type { Wallet } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const MONTHS = [1, 3, 6, 12].map((n) => ({ value: String(n), label: n === 1 ? "1 month" : `${n}` }));
+const MONTHS = [1, 2, 3, 6, 12].map((n) => ({ value: String(n), label: String(n) }));
 
 type Draft = { amount: string; on: string; count: string; total: string };
 
-/** "Paid from" when logging spending: a wallet, or a pay-later app that turns the purchase into utang. */
-export function PaidFrom({ wallets, later, today, walletId, className }: { wallets: Wallet[]; later: PayLater; today: string; walletId?: string; className?: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [source, setSource] = useState("");
-  const blank: Draft = { amount: "", on: today, count: "1", total: "" };
-  const [draft, setDraft] = useState(blank);
-  const lender = later.lenders.find((l) => LATER_PREFIX + l.id === source);
-
+/** What is typed so far in the form around `box`. */
+function useDraft(box: React.RefObject<HTMLElement | null>, today: string) {
+  const [draft, setDraft] = useState<Draft>({ amount: "", on: today, count: "1", total: "" });
   // The amount and date are elsewhere in the form, so read them as they change.
   useEffect(() => {
     const form = box.current?.closest("form");
@@ -40,7 +37,17 @@ export function PaidFrom({ wallets, later, today, walletId, className }: { walle
       form.removeEventListener("input", read);
       form.removeEventListener("reset", onReset);
     };
-  }, [today]);
+  }, [box, today]);
+
+  return [draft, setDraft] as const;
+}
+
+/** "Paid from" when logging spending: a wallet, or a pay-later app that adds the purchase to its monthly bills. */
+export function PaidFrom({ wallets, later, today, walletId, className }: { wallets: Wallet[]; later: PayLater; today: string; walletId?: string; className?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [source, setSource] = useState("");
+  const [draft, setDraft] = useDraft(box, today);
+  const lender = later.lenders.find((l) => LATER_PREFIX + l.id === source);
 
   return (
     <div ref={box} className={cn("grid gap-3", className)}>
@@ -91,13 +98,23 @@ function LaterFields({ lender, later, draft }: { lender: PayLaterLender; later: 
       </Label>
       {shown && (
         <div aria-live="polite" className={cn("col-span-2 grid gap-1 rounded-lg p-2.5 text-sm", over ? "bg-destructive/10 text-destructive" : "bg-muted")}>
-          <p className="font-medium">
-            {plan.length === 1
-              ? `${formatPeso(total)} due ${formatDate(plan[0].due_date, true)}`
-              : `${plan.length} payments of about ${formatPeso(plan[0].amount_centavos)}, from ${formatDate(plan[0].due_date, true)}`}
-          </p>
+          <p className="font-medium">Your {lender.name} bills become</p>
+          <ul className="grid gap-0.5">
+            {plan.slice(0, 3).map((p) => {
+              const bill = lender.bills[p.due_date.slice(0, 7)] ?? 0;
+              return (
+                <li key={p.seq} className="flex flex-wrap justify-between gap-x-3 tabular">
+                  <span>{monthLabel(p.due_date.slice(0, 7))}</span>
+                  <span>
+                    <b>{formatPeso(bill + p.amount_centavos)}</b> (+{formatPeso(p.amount_centavos)})
+                  </span>
+                </li>
+              );
+            })}
+            {plan.length > 3 && <li>and {plan.length - 3} more, until {monthLabel(plan[plan.length - 1].due_date.slice(0, 7))}</li>}
+          </ul>
           <p>
-            {monthLabel(shown.month)} dues become {formatPeso(shown.dues)}
+            Everything due in {monthLabel(shown.month)}: {formatPeso(shown.dues)}
             {over
               ? `, ${formatPeso(over.dues - later.salary)} more than your salary.`
               : later.salary > 0
@@ -110,8 +127,41 @@ function LaterFields({ lender, later, draft }: { lender: PayLaterLender; later: 
         <p className="col-span-2 text-sm text-destructive">That is more than the {formatPeso(lender.available)} credit left in {lender.name}.</p>
       )}
       <p className="col-span-2 text-xs text-muted-foreground">
-        Check the date in the {lender.name} app. Leave the total blank if there is no fee. This adds to your utang and leaves your wallets as they are.
+        Check the date in the {lender.name} app. Leave the total blank if there is no fee. If a bill comes out different, use Edit bills. Your wallets stay as they are.
       </p>
     </div>
+  );
+}
+
+/** Add something bought to a pay-later lender's monthly bills, from its Utang page. */
+export function PurchaseForm({ lender, later, today }: { lender: PayLaterLender; later: PayLater; today: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [draft] = useDraft(box, today);
+  return (
+    <ActionForm action={addPurchase} resetOnSuccess>
+      <div ref={box} className="grid grid-cols-2 gap-3">
+        <input type="hidden" name="lender_id" value={lender.id} />
+        <Label className="col-span-2">
+          What did you buy
+          <Input name="note" required maxLength={100} placeholder="Earbuds" />
+        </Label>
+        <Label>
+          Amount (₱)
+          <Input name="amount" inputMode="decimal" required placeholder="1,500.00" className="tabular" />
+        </Label>
+        <Label>
+          Bought on
+          <Input name="occurred_on" type="date" required defaultValue={today} max={today} className="px-2" />
+        </Label>
+        <div className="col-span-2">
+          <LaterFields lender={lender} later={later} draft={draft} />
+        </div>
+        <label className="col-span-2 flex items-center gap-2 text-sm">
+          <input type="checkbox" name="log" defaultChecked className="h-5 w-5 shrink-0 accent-[var(--primary)]" />
+          Also log it as spending
+        </label>
+        <SubmitButton className="col-span-2">Add to bills</SubmitButton>
+      </div>
+    </ActionForm>
   );
 }

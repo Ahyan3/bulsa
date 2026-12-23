@@ -16,6 +16,7 @@ import { FormDialog, PageActions } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { FREQUENCY_LABEL, type CreditLine, type Lender, type Wallet } from "@/lib/types";
+import { PayLaterCard } from "@/components/pay-later-account";
 import { CreditLines } from "@/components/credit-lines";
 import { addDefaultLenders, addLender, createUtang, deleteLender, setLenderLimit } from "../actions";
 import { availableCredit, lendersOwed } from "@/lib/credit";
@@ -32,6 +33,7 @@ type Row = {
   installment_count: number;
   frequency: keyof typeof FREQUENCY_LABEL;
   status: "active" | "paid_off";
+  monthly_bills: boolean;
   lender: { name: string } | null;
   installments: { amount_centavos: number; status: string; due_date: string }[];
 };
@@ -43,7 +45,7 @@ export default async function UtangPage() {
     supabase
       .from("utangs")
       .select(
-        "id,lender_id,title,total_payable_centavos,installment_count,frequency,status,lender:lenders(name),installments(amount_centavos,status,due_date)",
+        "id,lender_id,title,total_payable_centavos,installment_count,frequency,status,monthly_bills,lender:lenders(name),installments(amount_centavos,status,due_date)",
       )
       .order("status")
       .order("created_at", { ascending: false }),
@@ -151,6 +153,7 @@ export default async function UtangPage() {
           </Card>
         )}
         {active.map((r) => {
+          if (r.monthly_bills) return <PayLaterCard key={r.id} id={r.id} name={r.lender?.name ?? r.title} bills={r.installments} today={today} />;
           const paid = r.installments.filter((i) => i.status === "paid").length;
           const nextDue = r.installments
             .filter((i) => i.status !== "paid")

@@ -133,6 +133,67 @@ do $$ begin
   assert (select balance_centavos from wallets where name='GCash') = 383334, 'gcash back';
 end $$;
 
+-- Pay-later bills. Two purchases share the monthly bills; the spending has no wallet.
+insert into lenders (name, kind) values ('SPayLater','bnpl');
+select add_paylater_purchase((select id from lenders where name='SPayLater'), 'Case', 68276, 68276, 3, '2026-12-23', '2027-01-15', false) as later_id \gset
+select add_paylater_purchase((select id from lenders where name='SPayLater'), 'Shoes', 20000, 20100, 2, '2026-12-23', '2027-02-15', true, 'Shopping', 'Shoes') = :'later_id' as same_utang;
+create temp view later_bills as select i.* from installments i join utangs u on u.id = i.utang_id where u.monthly_bills;
+do $$ begin
+  assert (select array_agg(amount_centavos order by due_date) from later_bills) = array[22758, 22758+10050, 22760+10050]::bigint[], 'purchases add up';
+  assert (select (total_payable_centavos, installment_count) from utangs where monthly_bills) = (88376::bigint, 3), 'totals follow';
+  assert (select count(*) from transactions where purchase_id is not null and wallet_id is null and amount_centavos = 20000) = 1, 'spending logged once';
+  assert (select balance_centavos from wallets where name='GCash') = 383334, 'no wallet touched by purchase';
+end $$;
+-- Correct a bill to match the app; an old page is refused; dates stay in their month
+select save_monthly_bills(:'later_id', (select jsonb_agg(jsonb_build_object('id', id, 'was', amount_centavos, 'amount', 22800, 'due_date', '2027-01-16')) from later_bills where due_date = '2027-01-15'));
+do $$ begin
+  assert (select amount_centavos from later_bills where due_date = '2027-01-16') = 22800, 'bill edited';
+  assert (select total_payable_centavos from utangs where monthly_bills) = 88418, 'total after edit';
+end $$;
+do $$ begin
+  perform save_monthly_bills((select id from utangs where monthly_bills), (select jsonb_agg(jsonb_build_object('id', id, 'was', 22758, 'amount', 1, 'due_date', due_date)) from later_bills where due_date = '2027-01-16'));
+  raise exception 'should not reach';
+exception when others then
+  assert sqlerrm like 'these bills changed%', 'stale edit: ' || sqlerrm;
+end $$;
+do $$ begin
+  perform save_monthly_bills((select id from utangs where monthly_bills), (select jsonb_agg(jsonb_build_object('id', id, 'was', amount_centavos, 'amount', 1, 'due_date', '2027-06-16')) from later_bills where due_date = '2027-01-16'));
+  raise exception 'should not reach';
+exception when others then
+  assert sqlerrm = 'keep the due date in the same month', 'moved month: ' || sqlerrm;
+end $$;
+do $$ begin
+  perform save_monthly_bills((select id from utangs where monthly_bills), (select jsonb_agg(jsonb_build_object('id', id, 'was', amount_centavos, 'amount', 0, 'due_date', due_date)) from later_bills));
+  raise exception 'should not reach';
+exception when others then
+  assert sqlerrm like 'that would remove every bill%', 'remove all: ' || sqlerrm;
+end $$;
+-- One payment settles the whole month
+select pay_installment((select id from later_bills where due_date = '2027-01-16'), (select id from wallets where name='GCash'));
+do $$ begin
+  assert (select balance_centavos from wallets where name='GCash') = 383334 - 22800, 'bill paid once';
+end $$;
+do $$ begin
+  perform remove_paylater_purchase((select id from paylater_purchases where title = 'Case'));
+  raise exception 'should not reach';
+exception when others then
+  assert sqlerrm like 'part of this is already paid%', 'remove paid: ' || sqlerrm;
+end $$;
+-- A purchase in a month that is already paid starts a new bill for it
+select add_paylater_purchase((select id from lenders where name='SPayLater'), 'Late add', 5000, 5000, 1, '2027-01-02', '2027-01-16') = :'later_id';
+do $$ begin
+  assert (select array_agg(amount_centavos order by status, amount_centavos) from later_bills where due_date = '2027-01-16') = array[22800, 5000]::bigint[], 'paid bill untouched';
+end $$;
+-- With both January bills unpaid again, removing takes the share off once
+select unpay_installment((select id from later_bills where amount_centavos = 22800));
+select remove_paylater_purchase((select id from paylater_purchases where title = 'Late add'));
+select remove_paylater_purchase((select id from paylater_purchases where title = 'Shoes'));
+do $$ begin
+  assert (select array_agg(amount_centavos order by due_date) from later_bills) = array[22800, 22758, 22760]::bigint[], 'shares taken out';
+  assert (select count(*) from transactions where purchase_id is not null) = 0, 'spending gone too';
+  assert (select balance_centavos from wallets where name='GCash') = 383334, 'gcash back after bill undo';
+end $$;
+
 -- RLS: user 2 sees nothing and cannot touch user 1 rows
 select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
 do $$ begin
@@ -141,6 +202,7 @@ do $$ begin
   assert (select count(*) from transactions) = 0, 'rls transactions';
   assert (select count(*) from settings) = 0, 'rls settings';
   assert (select count(*) from bills) = 0, 'rls bills';
+  assert (select count(*) from paylater_purchases) = 0, 'rls purchases';
 end $$;
 do $$ begin
   perform pay_installment((select id from installments limit 1), (select id from wallets limit 1));
@@ -161,5 +223,18 @@ end $$;
 reset role;
 do $$ begin
   assert (select balance_centavos from wallets where name='GCash') = 433334 - 50000, 'user1 untouched by user2';
+end $$;
+
+-- Carried over from paylater_before.sql: same money, one utang per pay-later lender.
+do $$
+declare v uuid;
+begin
+  select id into strict v from utangs where user_id = '33333333-3333-3333-3333-333333333333' and lender_id = '33333333-0000-0000-0000-000000000001';
+  assert (select (title, monthly_bills, status, total_payable_centavos, installment_count) from utangs where id = v) = ('SPayLater'::text, true, 'active'::text, 98260::bigint, 4), 'merged utang';
+  assert (select array_agg((to_char(due_date, 'YYYY-MM-DD'), amount_centavos, status)::text order by due_date, status) from installments where utang_id = v)
+    = array['(2027-01-10,10000,paid)','(2027-01-15,22753,upcoming)','(2027-02-15,42753,upcoming)','(2027-03-15,22754,upcoming)'], 'merged bills';
+  assert (select count(*) from transactions t join paylater_purchases p on p.id = t.purchase_id where t.type = 'expense' and p.utang_id = v and p.total_centavos = 30000 and p.months = 2) = 1, 'purchase kept';
+  assert (select count(*) from transactions t join installments i on i.id = t.installment_id where t.type = 'payment' and i.utang_id = v) = 1, 'payment kept';
+  assert (select count(*) from utangs where user_id = '33333333-3333-3333-3333-333333333333' and not monthly_bills) = 1, 'other lenders left alone';
 end $$;
 \echo ALL CHECKS PASSED
