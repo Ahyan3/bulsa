@@ -42,7 +42,7 @@ export function billsInMonth(bills: Bill[], month: string): number {
   );
 }
 
-/** "Monthly", "Every 3 months", "Yearly" */
+/** "Monthly", "Every 3 mo" (short, to fit beside the due date), "Yearly" */
 export function billRepeat(months: number): string {
-  return months === 1 ? "Monthly" : months === 12 ? "Yearly" : `Every ${months} months`;
+  return months === 1 ? "Monthly" : months === 12 ? "Yearly" : `Every ${months} mo`;
 }
