@@ -1,0 +1,40 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { billDues, billEnds, billPaymentsLeft, billsInMonth, nextBillDate } from "./bills.ts";
+import type { Bill } from "./types.ts";
+
+const adv: Bill = {
+  id: "a", name: "ADV160", amount_centavos: 800000, interval_months: 1, due_day: 19,
+  next_due_date: "2027-01-19", payments_total: 36, payments_made: 1,
+};
+const claude: Bill = { ...adv, id: "c", name: "Claude Pro", amount_centavos: 100000, due_day: 24, next_due_date: "2026-12-24", payments_total: null, payments_made: 0 };
+
+test("next bill date matches SQL next_bill_date", () => {
+  assert.equal(nextBillDate("2027-01-31", 31, 1), "2027-02-28");
+  assert.equal(nextBillDate("2027-02-28", 31, 1), "2027-03-31");
+  assert.equal(nextBillDate("2026-12-24", 24, 1), "2027-01-24");
+  assert.equal(nextBillDate("2028-02-29", 29, 12), "2029-02-28");
+});
+
+test("a bill with an end counts down to its last payment", () => {
+  assert.equal(billPaymentsLeft(adv), 35);
+  assert.equal(billEnds(adv), "2029-11-19");
+  const all = billDues(adv, "2040-01-01");
+  assert.equal(all.length, 35);
+  assert.deepEqual(all.at(-1), { date: "2029-11-19", seq: 36 });
+  const done = { ...adv, payments_made: 36 };
+  assert.deepEqual(billDues(done, "2040-01-01"), []);
+  assert.equal(billEnds(done), null);
+});
+
+test("a late bill counts together with the one after it", () => {
+  assert.deepEqual(billDues(claude, "2027-01-30").map((d) => d.date), ["2026-12-24", "2027-01-24"]);
+  assert.deepEqual(billDues(claude, "2026-12-23"), []);
+  assert.equal(billEnds(claude), null);
+});
+
+test("bills due in a month", () => {
+  assert.equal(billsInMonth([adv, claude], "2026-12"), 100000);
+  assert.equal(billsInMonth([adv, claude], "2027-01"), 900000);
+  assert.equal(billsInMonth([{ ...claude, interval_months: 12 }], "2027-01"), 0);
+});

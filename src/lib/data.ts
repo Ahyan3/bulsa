@@ -1,6 +1,7 @@
 import type { createClient } from "@/lib/supabase/server";
 import { must } from "@/lib/errors";
 import type { BudgetSettings, Due } from "@/lib/budget";
+import type { Bill } from "@/lib/types";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
@@ -37,6 +38,17 @@ export async function getUpcomingDues(supabase: Client): Promise<Due[]> {
     ...(must(inst) ?? []),
     ...(must(credit) ?? []).map((c) => ({ due_date: c.next_due_date, amount_centavos: c.min_due_centavos })),
   ];
+}
+
+/** Bills that still have something to pay, soonest first. */
+export async function getActiveBills(supabase: Client): Promise<Bill[]> {
+  const bills = must(
+    await supabase
+      .from("bills")
+      .select("id,name,amount_centavos,interval_months,due_day,next_due_date,payments_total,payments_made")
+      .order("next_due_date"),
+  ) as Bill[] | null;
+  return (bills ?? []).filter((b) => b.payments_total == null || b.payments_made < b.payments_total);
 }
 
 /** How many allowance payouts land in a month, from all schedules (15 & 30 = 2). */

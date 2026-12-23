@@ -26,6 +26,9 @@ test("typed variations still match, lookalikes don't", () => {
   assert.equal(slug("Cash"), null);
   assert.equal(slug("Mayabang fund"), null);
   assert.equal(slug("Catalan"), null);
+  assert.equal(slug("Claude Pro"), "claude");
+  assert.equal(slug("ADV160"), "honda");
+  assert.equal(slug("Advance 160"), null);
 });
 
 test("every brand has a logo file and every file has a brand", () => {

@@ -7,10 +7,11 @@ import { dbErrorText, FormError, must, passwordErrorText } from "@/lib/errors";
 import { formatPeso, parsePeso } from "@/lib/money";
 import { DEFAULT_LENDERS, type Frequency, type ToastMessage } from "@/lib/types";
 import { WALLET_CHOICES } from "@/lib/brands";
-import { getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
+import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
 import { monthLabel, monthsOverCap, suggestedAllowance, utangCap } from "@/lib/budget";
+import { billsInMonth } from "@/lib/bills";
 import { planInstallments } from "@/lib/schedule";
-import { manilaToday } from "@/lib/dates";
+import { formatDate, manilaToday } from "@/lib/dates";
 import { plural } from "@/lib/utils";
 
 export type ActionState = { error?: string; ok?: number; toast?: ToastMessage } | undefined;
@@ -448,6 +449,99 @@ export async function deleteCreditLine(_prev: ActionState, fd: FormData): Promis
   });
 }
 
+/* Bills --------------------------------------------------------------- */
+
+function billFields(fd: FormData) {
+  const name = str(fd, "name");
+  if (!name) throw new FormError("Give the bill a name");
+  const amount = money(fd, "amount", "Amount");
+  if (amount <= 0) throw new FormError("Amount must be more than ₱0");
+  const interval = Number(str(fd, "interval_months"));
+  if (!Number.isInteger(interval) || interval < 1 || interval > 12) throw new FormError("Pick how often you pay it");
+  const totalText = str(fd, "payments_total");
+  const total = totalText === "" ? null : Number(totalText);
+  if (total != null && (!Number.isInteger(total) || total < 1 || total > 600)) throw new FormError("Number of payments: 1 to 600, or blank if it has no end");
+  const made = Number(str(fd, "payments_made") || "0");
+  if (!Number.isInteger(made) || made < 0) throw new FormError("Already paid: enter 0 or more");
+  if (total != null && made > total) throw new FormError("Already paid can't be more than the number of payments");
+  const next = date(fd, "next_due_date", "Next due date");
+  return { name, amount_centavos: amount, interval_months: interval, payments_total: total, payments_made: made, next_due_date: next };
+}
+
+export async function addBill(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const row = billFields(fd);
+    const supabase = await createClient();
+    check((await supabase.from("bills").insert({ ...row, due_day: Number(row.next_due_date.slice(8)) })).error);
+    refresh();
+    return { text: `${row.name} added`, detail: `Next due ${formatDate(row.next_due_date, true)}` };
+  });
+}
+
+export async function updateBill(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const row = billFields(fd);
+    // Only a new date changes the due day: a bill due every 31st shows Feb 28 in February.
+    const moved = row.next_due_date !== str(fd, "old_due_date");
+    const supabase = await createClient();
+    check(
+      (
+        await supabase
+          .from("bills")
+          .update({ ...row, ...(moved ? { due_day: Number(row.next_due_date.slice(8)) } : {}) })
+          .eq("id", str(fd, "id"))
+      ).error,
+    );
+    refresh();
+  });
+}
+
+export async function payBill(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const id = str(fd, "id");
+    const walletId = str(fd, "wallet_id");
+    if (!walletId) throw new FormError("Pick the wallet you paid from");
+    const amount = money(fd, "amount", "Amount");
+    const supabase = await createClient();
+    check(
+      (
+        await supabase.rpc("pay_bill", {
+          p_bill_id: id,
+          p_due_date: date(fd, "due_date", "Due date"),
+          p_amount: amount,
+          p_wallet_id: walletId === "none" ? null : walletId,
+        })
+      ).error,
+    );
+    refresh();
+    // The payment is saved. A failed read only means a plainer message.
+    const { data } = await supabase.from("bills").select("name,next_due_date,payments_total,payments_made").eq("id", id).maybeSingle();
+    if (!data) return;
+    if (data.payments_total != null && data.payments_made >= data.payments_total)
+      return { text: `${data.name} is fully paid!`, detail: "That was the last payment.", party: true };
+    return {
+      text: `Paid ${formatPeso(amount)} for ${data.name}`,
+      detail: `${data.payments_total != null ? `${data.payments_made} of ${data.payments_total} paid · ` : ""}next ${formatDate(data.next_due_date)}`,
+    };
+  });
+}
+
+export async function undoBillPayment(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const supabase = await createClient();
+    check((await supabase.rpc("undo_bill_payment", { p_transaction_id: str(fd, "transaction_id") })).error);
+    refresh();
+  });
+}
+
+export async function deleteBill(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const supabase = await createClient();
+    check((await supabase.from("bills").delete().eq("id", str(fd, "id"))).error);
+    refresh();
+  });
+}
+
 /* Profile & salary cap ---------------------------------------------- */
 
 async function autoAmountFor(supabase: Awaited<ReturnType<typeof createClient>>, allowanceId: string) {
@@ -457,14 +551,15 @@ async function autoAmountFor(supabase: Awaited<ReturnType<typeof createClient>>,
   if (settings.monthly_salary_centavos <= 0) return null;
   const month = manilaToday().slice(0, 7);
   const dues = (await getUpcomingDues(supabase)).filter((d) => d.due_date.startsWith(month));
+  const bills = billsInMonth(await getActiveBills(supabase), month);
   const all = must(await supabase.from("allowances").select("schedule_days"));
   const { perPayout } = suggestedAllowance(
     settings,
-    dues.reduce((s, d) => s + d.amount_centavos, 0),
+    dues.reduce((s, d) => s + d.amount_centavos, 0) + bills,
     payoutsPerMonth(all ?? []),
   );
   if (perPayout <= 0)
-    throw new FormError("Dues and savings use up your whole salary this month. Tap \"Use a fixed amount\" on the Allowance page first.");
+    throw new FormError("Dues, bills and savings use up your whole salary this month. Tap \"Use a fixed amount\" on the Allowance page first.");
   return perPayout;
 }
 

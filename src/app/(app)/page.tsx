@@ -10,12 +10,14 @@ import { buttonVariants } from "@/components/ui/button";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { receiveAllowance } from "./actions";
+import { BillPayForm } from "@/components/bill-pay-form";
 import { PayForm } from "@/components/pay-form";
 import type { Allowance, CreditLine, Wallet } from "@/lib/types";
 import { FormDialog } from "@/components/modal";
 import { CashForm } from "@/components/cash-forms";
 import { ThemeQuickSwitch } from "@/components/theme-toggle";
-import { getSettings, payoutsPerMonth } from "@/lib/data";
+import { getActiveBills, getSettings, payoutsPerMonth } from "@/lib/data";
+import { billDues, billRepeat, billsInMonth, nextBillDate } from "@/lib/bills";
 import { duesByMonth, groupByMonth, monthLabel, suggestedAllowance, utangCap } from "@/lib/budget";
 import { availableCredit, paidBack, type LenderCredit } from "@/lib/credit";
 
@@ -49,7 +51,7 @@ export default async function Dashboard() {
   const supabase = await createClient();
   const today = manilaToday();
 
-  const [walletsRes, unpaidRes, allowRes, settings, creditRes, lenderRes, utangRes] = await Promise.all([
+  const [walletsRes, unpaidRes, allowRes, settings, creditRes, lenderRes, utangRes, bills] = await Promise.all([
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").eq("archived", false).order("created_at"),
     supabase
       .from("installments")
@@ -61,6 +63,7 @@ export default async function Dashboard() {
     supabase.from("credit_lines").select("*, lender:lenders(name)").eq("archived", false),
     supabase.from("lenders").select("id,name,kind,credit_limit_centavos"),
     supabase.from("utangs").select("lender_id,installments(amount_centavos,status)"),
+    getActiveBills(supabase),
   ]);
   const creditLines = (must(creditRes) ?? []) as (CreditLine & { lender: { name: string } | null })[];
 
@@ -79,17 +82,25 @@ export default async function Dashboard() {
   const creditDue = creditLines.filter((c) => c.min_due_centavos > 0 && c.next_due_date <= horizon);
   const dueBeforeSum =
     unpaid.filter((i) => i.due_date <= horizon).reduce((s, i) => s + i.amount_centavos, 0) +
-    creditDue.reduce((s, c) => s + c.min_due_centavos, 0);
+    creditDue.reduce((s, c) => s + c.min_due_centavos, 0) +
+    bills.reduce((s, b) => s + billDues(b, horizon).length * b.amount_centavos, 0);
   const safe = totalBalance - dueBeforeSum - buffer;
   const late =
     unpaid.filter((i) => i.due_date < today).length +
     creditLines.filter((c) => c.min_due_centavos > 0 && c.next_due_date < today).length;
-  // Every unpaid installment and credit line minimum, by month.
+  // Every unpaid installment, credit line minimum and bill, by month. Bills can go on for years, so they stop at
+  // the last month with utang, or next month.
+  const lastDue = unpaid.at(-1)?.due_date;
+  const nextMonth = nextBillDate(today, 31, 1);
+  const billsUntil = lastDue && lastDue > nextMonth ? nextBillDate(lastDue, 31, 0) : nextMonth;
   const dueMonths = groupByMonth([
-    ...unpaid.map((i) => ({ date: i.due_date, amount: i.amount_centavos, installment: i, line: null })),
+    ...unpaid.map((i) => ({ date: i.due_date, amount: i.amount_centavos, installment: i, line: null, bill: null })),
     ...creditLines
       .filter((c) => c.min_due_centavos > 0)
-      .map((c) => ({ date: c.next_due_date, amount: c.min_due_centavos, installment: null, line: c })),
+      .map((c) => ({ date: c.next_due_date, amount: c.min_due_centavos, installment: null, line: c, bill: null })),
+    ...bills.flatMap((b) =>
+      billDues(b, billsUntil).map((d) => ({ date: d.date, amount: b.amount_centavos, installment: null, line: null, bill: { ...b, seq: d.seq } })),
+    ),
   ]);
 
   const month = today.slice(0, 7);
@@ -99,12 +110,11 @@ export default async function Dashboard() {
     ...creditLines.filter((c) => c.min_due_centavos > 0).map((c) => ({ due_date: c.next_due_date, amount_centavos: c.min_due_centavos })),
   ]).get(month) ?? 0;
   // Same amount "Received" will add: auto allowances follow the salary, not the last saved amount.
-  const { perPayout } = suggestedAllowance(settings, monthDues, payoutsPerMonth(allowances));
+  const { perPayout } = suggestedAllowance(settings, monthDues + billsInMonth(bills, month), payoutsPerMonth(allowances));
   const nextAmount =
     nextAllowance?.auto_amount && settings.monthly_salary_centavos > 0 ? perPayout : (nextAllowance?.amount_centavos ?? 0);
   const utangs = (must(utangRes) ?? []) as { lender_id: string; installments: { amount_centavos: number; status: string }[] }[];
   const back = paidBack(utangs);
-  const lastDue = unpaid.at(-1)?.due_date;
   const credit = availableCredit(
     (must(lenderRes) ?? []) as LenderCredit[],
     utangs,
@@ -275,7 +285,7 @@ export default async function Dashboard() {
               <span className="font-semibold tabular">{formatPeso(total)}</span>
             </summary>
             <div className="grid gap-2 pb-2">
-              {dues.map(({ installment: i, line: c }) =>
+              {dues.map(({ installment: i, line: c, bill: b, date }) =>
                 i ? (
                   <Card key={i.id} className="grid gap-3">
                     <Link href={`/utang/${i.utang?.id}`}>
@@ -298,6 +308,21 @@ export default async function Dashboard() {
                       <DueLines title={c.name} lender={c.lender?.name ?? c.name} detail="Minimum due" amount={c.min_due_centavos} date={c.next_due_date} today={today} />
                     </Card>
                   </Link>
+                ) : b ? (
+                  <Card key={`${b.id}-${date}`} className="grid gap-3">
+                    <Link href="/bills">
+                      <DueLines
+                        title={b.name}
+                        lender={b.name}
+                        detail={b.payments_total != null ? `${b.seq}/${b.payments_total} · Bill` : `${billRepeat(b.interval_months)} bill`}
+                        amount={b.amount_centavos}
+                        date={date}
+                        today={today}
+                      />
+                    </Link>
+                    {/* Paid in order, so only the next one can be paid. */}
+                    {date === b.next_due_date && <BillPayForm bill={b} wallets={wallets} />}
+                  </Card>
                 ) : null,
               )}
             </div>
