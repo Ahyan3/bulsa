@@ -14,6 +14,8 @@
   --destructive: #c81e1e;
   --destructive-foreground: #ffffff;
   --ring: #0f766e;
+  /* The coin in the logo. Nothing else uses it. */
+  --coin: #f5a623;
   /* One color per wallet, in order. Checked for color blindness side by side. */
   --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
   --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
@@ -33,6 +35,7 @@
   --destructive: #f87171;
   --destructive-foreground: #450a0a;
   --ring: #2dd4bf;
+  --coin: #ffc14d;
   --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
   --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
 }
@@ -49,6 +52,7 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-ring: var(--ring);
+  --color-coin: var(--coin);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }

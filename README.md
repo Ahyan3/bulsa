@@ -51,6 +51,10 @@ A small native app that opens the live site full screen. Tapping the emailed lin
 
 Build with `android/build.sh` (JDK 17+, Android SDK platform 35 and build-tools 35.0.0). It uses no Gradle and no libraries. Raise `VERSION_CODE` for each release and sign with the same keystore, which is kept outside this repo; a different key means uninstalling first.
 
+## Logo
+
+The pocket b with a coin. `src/components/logo.tsx` draws it in the app, colored by the theme. The icon files are in `public/`, `src/app/favicon.ico`, `src/app/opengraph-image.png` and `android/res/drawable/`. Gold (`--coin`) is only for the coin.
+
 ## Tests
 
 - `npm test`: money, date, budget and error-message helpers.
