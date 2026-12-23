@@ -19,8 +19,11 @@ import { FREQUENCY_LABEL, type CreditLine, type Lender, type Wallet } from "@/li
 import { CreditLines } from "@/components/credit-lines";
 import { addDefaultLenders, addLender, createUtang, deleteLender, setLenderLimit } from "../actions";
 import { availableCredit, lendersOwed } from "@/lib/credit";
-import { getSettings } from "@/lib/data";
-import { utangCap } from "@/lib/budget";
+import { getActiveBills, getSettings } from "@/lib/data";
+import { billDues, nextBillDate } from "@/lib/bills";
+import { utangCap, type Due } from "@/lib/budget";
+import { LoanFinder } from "@/components/loan-finder";
+import { ratesFromLoans } from "@/lib/suggest";
 
 export const metadata = { title: "Utang" };
 
@@ -28,6 +31,9 @@ type Row = {
   id: string;
   lender_id: string;
   title: string;
+  principal_centavos: number;
+  start_date: string;
+  first_due_date: string;
   total_payable_centavos: number;
   installment_count: number;
   frequency: keyof typeof FREQUENCY_LABEL;
@@ -39,11 +45,11 @@ type Row = {
 export default async function UtangPage() {
   const supabase = await createClient();
   const today = manilaToday();
-  const [utangRes, lenderRes, creditRes, walletRes, settings] = await Promise.all([
+  const [utangRes, lenderRes, creditRes, walletRes, settings, bills] = await Promise.all([
     supabase
       .from("utangs")
       .select(
-        "id,lender_id,title,total_payable_centavos,installment_count,frequency,status,lender:lenders(name),installments(amount_centavos,status,due_date)",
+        "id,lender_id,title,principal_centavos,start_date,first_due_date,total_payable_centavos,installment_count,frequency,status,lender:lenders(name),installments(amount_centavos,status,due_date)",
       )
       .order("status")
       .order("created_at", { ascending: false }),
@@ -51,6 +57,7 @@ export default async function UtangPage() {
     supabase.from("credit_lines").select("*").eq("archived", false).order("next_due_date"),
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").eq("archived", false).order("created_at"),
     getSettings(supabase),
+    getActiveBills(supabase),
   ]);
   const creditLines = (must(creditRes) ?? []) as CreditLine[];
   const wallets = (must(walletRes) ?? []) as Wallet[];
@@ -65,6 +72,16 @@ export default async function UtangPage() {
     active.map((r) => ({ lender_id: r.lender_id, installments: r.installments })),
     creditLines,
   );
+  const available = new Map(credit.rows.map((r) => [r.id, r.available]));
+  const rates = ratesFromLoans(rows);
+  const upcoming: Due[] = [
+    ...active.flatMap((r) => r.installments.filter((i) => i.status !== "paid")),
+    ...creditLines.filter((c) => c.min_due_centavos > 0).map((c) => ({ due_date: c.next_due_date, amount_centavos: c.min_due_centavos })),
+  ].map((d) => ({ due_date: d.due_date, amount_centavos: d.amount_centavos }));
+  // Bills can go on for years; two years ahead covers the longest loan on offer.
+  const upcomingBills: Due[] = bills.flatMap((b) =>
+    billDues(b, nextBillDate(today, 31, 25)).map((d) => ({ due_date: d.date, amount_centavos: b.amount_centavos })),
+  );
   const owed = lendersOwed(active, creditLines);
   const totalLeft = active.reduce((s, r) => s + left(r), 0) + creditLines.reduce((s, c) => s + c.balance_centavos, 0);
 
@@ -77,6 +94,19 @@ export default async function UtangPage() {
       </header>
 
       <PageActions>
+      {lenders.length > 0 && (
+        <FormDialog label="Need a loan? Find the best app" title="Find the best loan" worksOffline>
+          <LoanFinder
+            lenders={lenders.map((l) => ({ id: l.id, name: l.name, kind: l.kind, available: available.get(l.id) ?? null, known: rates.get(l.id) }))}
+            dues={upcoming}
+            bills={upcomingBills}
+            today={today}
+            cap={utangCap(settings)}
+            capPercent={settings.utang_cap_percent}
+            salary={settings.monthly_salary_centavos}
+          />
+        </FormDialog>
+      )}
       <FormDialog label="Add utang" primary>
         {lenders.length === 0 ? (
           <div className="grid gap-3">
