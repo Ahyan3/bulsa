@@ -1,12 +1,14 @@
+import Form from "next/form";
 import Link from "next/link";
 import { ActivityItem } from "@/components/activity-item";
 import { ACTIVITY_COLUMNS, type ActivityRow } from "@/lib/activity";
 import { must } from "@/lib/errors";
-import { LoadedAt } from "@/components/connection";
+import { LoadedAt, NeedsInternet } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
 import { getPayLater } from "@/lib/data";
 import { formatPeso } from "@/lib/money";
 import { addDays, formatDate, manilaToday, now } from "@/lib/dates";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FormDialog, PageActions } from "@/components/modal";
 import { CashForm, TransferForm } from "@/components/cash-forms";
@@ -15,8 +17,10 @@ import type { Wallet } from "@/lib/types";
 export const metadata = { title: "Activity" };
 
 const PAGE = 100;
+const MOST = 1000; // Supabase returns at most this many rows.
 
-export default async function ActivityPage() {
+export default async function ActivityPage({ searchParams }: { searchParams: Promise<{ show?: string | string[] }> }) {
+  const show = Math.min(Math.max(Math.floor(Number((await searchParams).show)) || PAGE, PAGE), MOST);
   const supabase = await createClient();
   const today = manilaToday();
   const monthStart = `${today.slice(0, 7)}-01`;
@@ -26,7 +30,7 @@ export default async function ActivityPage() {
       .select(ACTIVITY_COLUMNS)
       .order("occurred_on", { ascending: false })
       .order("created_at", { ascending: false })
-      .limit(PAGE),
+      .limit(show),
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").order("created_at"),
     supabase.from("transactions").select("type,amount_centavos,category").gte("occurred_on", monthStart).in("type", ["expense", "income", "payment"]),
     getPayLater(supabase, today),
@@ -98,7 +102,21 @@ export default async function ActivityPage() {
           </Card>
         </section>
       ))}
-      {txs.length === PAGE && <p className="text-center text-xs text-muted-foreground">Showing the latest {PAGE}.</p>}
+      {txs.length === show && (
+        <div className="grid justify-items-center gap-2 text-center text-xs text-muted-foreground">
+          <p>Showing the latest {show}.</p>
+          {show < MOST ? (
+            <Form action="/activity" scroll={false}>
+              <input type="hidden" name="show" value={show + PAGE} />
+              <NeedsInternet>
+                <Button type="submit" variant="outline">Show older</Button>
+              </NeedsInternet>
+            </Form>
+          ) : (
+            <p>Older ones are in your copy: <Link href="/profile" className="text-primary underline">Profile</Link>, then Download my data.</p>
+          )}
+        </div>
+      )}
       </div>
     </div>
   );

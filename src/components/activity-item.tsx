@@ -14,9 +14,10 @@ import type { Wallet } from "@/lib/types";
 /** One entry on the Activity page. On phones: swipe right to delete, left to log the same thing again. */
 export function ActivityItem({ t, all, wallets, today, later }: { t: ActivityRow; all: Map<string, Wallet>; wallets: Wallet[]; today: string; later: PayLater }) {
   const { label } = activityText(t, all);
-  const success = t.purchase_id ? "Deleted, and taken off your bills." : "Deleted. Balance put back.";
-  // Payments are undone where they were made, and an allowance has its own Received button.
-  const removable = t.type !== "payment";
+  const success = t.purchase_id ? "Deleted, and taken off your bills." : t.wallet_id ? "Deleted. Balance put back." : "Deleted.";
+  // Utang and bill payments are undone where they were made. Credit line payments, and those of something deleted
+  // since, are undone here.
+  const removable = t.type !== "payment" || (!t.installment_id && !t.bill_id);
   const again = wallets.length > 0 && (t.type === "expense" || (t.type === "income" && t.category !== "allowance" && !t.purchase_id) || (t.type === "transfer" && wallets.length > 1));
   const open = (id: string | null) => (wallets.some((w) => w.id === id) ? id! : undefined);
 
@@ -28,7 +29,13 @@ export function ActivityItem({ t, all, wallets, today, later }: { t: ActivityRow
           title: `Delete ${label}?`,
           body: (
             <DeleteForm action={deleteTransaction} id={t.id} success={success} button="Delete">
-              {t.purchase_id ? "Its share comes off your monthly bills too, unless part of it is already paid." : "The wallet balance goes back to what it was before this."}
+              {t.purchase_id
+                ? "Its share comes off your monthly bills too, unless part of it is already paid."
+                : t.credit_line_id
+                  ? "The money goes back to the wallet, and onto what you owe on this credit line."
+                  : t.wallet_id
+                    ? "The wallet balance goes back to what it was before this."
+                    : "No balance changes: it wasn't paid from a wallet."}
             </DeleteForm>
           ),
         },

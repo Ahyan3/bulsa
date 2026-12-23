@@ -353,6 +353,7 @@ export default async function Dashboard() {
             </div>
             <ActionForm action={receiveAllowance} success={`${nextAllowance.name} added to your wallet`}>
               <input type="hidden" name="id" value={nextAllowance.id} />
+              <input type="hidden" name="next_date" value={nextAllowance.next_date} />
               <SubmitButton variant="outline" pendingText="Adding…">Received</SubmitButton>
             </ActionForm>
           </Card>

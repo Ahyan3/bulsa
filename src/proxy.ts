@@ -26,11 +26,19 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  const { data } = await supabase.auth.getClaims();
+  const { data, error } = await supabase.auth.getClaims();
   const signedIn = Boolean(data?.claims?.sub);
   const path = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
 
+  // Supabase is down, which isn't the same as signed out. Going to sign-in would delete the offline copies;
+  // a server error makes sw.js show them instead.
+  if (!signedIn && !isPublic && error?.name === "AuthRetryableFetchError") {
+    return new NextResponse("Bulsa can't reach its database right now. Your data is safe. Try again in a few minutes.", {
+      status: 503,
+      headers: { "content-type": "text/plain; charset=utf-8", "retry-after": "30", "cache-control": "no-store" },
+    });
+  }
   if (!signedIn && !isPublic) {
     const url = request.nextUrl.clone();
     // Supabase sends sign-in links to the Site URL when the callback address isn't allow-listed.

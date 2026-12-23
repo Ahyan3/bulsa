@@ -15,6 +15,10 @@ test("raw database text never reaches the page", () => {
   assert.match(passwordErrorText({ code: "same_password" }), /already your password/);
 });
 
+test("a missing database update isn't blamed on what was typed", () => {
+  assert.match(dbErrorText({ code: "PGRST202", message: "Could not find the function public.x" }), /newest setup script/);
+});
+
 test("a failed read throws instead of looking empty", () => {
   assert.deepEqual(must({ data: [1], error: null }), [1]);
   assert.throws(() => must({ data: null, error: { code: "", message: "fetch failed" } }), FormError);

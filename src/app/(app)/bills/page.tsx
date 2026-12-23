@@ -4,6 +4,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { Collapsible } from "@/components/collapsible";
 import { ConfirmButton } from "@/components/confirm-button";
 import { FormDialog, PageActions } from "@/components/modal";
+import { DueDateField } from "@/components/due-date-field";
 import { DeleteForm } from "@/components/delete-form";
 import { RepeatPicker } from "@/components/repeat-picker";
 import { SubmitButton } from "@/components/submit-button";
@@ -36,10 +37,7 @@ function BillFields({ b }: { b?: Bill }) {
         <Input name="amount" inputMode="decimal" required defaultValue={b ? centavosToInput(b.amount_centavos) : ""} placeholder="1,500.00" className="tabular" />
       </Label>
       <RepeatPicker months={b?.interval_months} className="col-span-2" />
-      <Label className="col-span-2">
-        Next due date
-        <Input name="next_due_date" type="date" required defaultValue={b?.next_due_date} />
-      </Label>
+      <DueDateField date={b?.next_due_date} dueDay={b?.due_day} className="col-span-2" />
       <Label>
         How many payments
         <Input name="payments_total" type="number" inputMode="numeric" min={1} max={600} defaultValue={b?.payments_total ?? ""} placeholder="No end" />

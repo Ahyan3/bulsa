@@ -46,3 +46,21 @@ export function billsInMonth(bills: Bill[], month: string): number {
 export function billRepeat(months: number): string {
   return months === 1 ? "Monthly" : months === 12 ? "Yearly" : `Every ${months} mo`;
 }
+
+/**
+ * True when a due date alone can't say which day a bill repeats on: Feb 28 is either every 28th or every month
+ * end. `was` and `dueDay` are the saved bill's. One due every 30th that lands on Feb 28 needs no question.
+ */
+export function asksMonthEnd(date: string, was?: string, dueDay?: number): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const day = Number(date.slice(8));
+  if (day === 31 || nextBillDate(date, 31, 0) !== date) return false;
+  return !(date === was && dueDay != null && dueDay > day && dueDay < 31);
+}
+
+/** The day of the month a bill repeats on. `monthEnd`: the answer, when it was asked. Null: leave the saved day alone. */
+export function billDueDay(date: string, was: string | null, monthEnd: boolean | null): number | null {
+  if (monthEnd) return 31;
+  if (monthEnd == null && date === was) return null;
+  return Number(date.slice(8));
+}

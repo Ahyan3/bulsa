@@ -43,5 +43,10 @@ next-env.d.ts
 # android app
 /android/build/
 *.jks
+*.keystore
+*.pass
 *.apk
 *.idsig
+
+# python packages, not part of this app
+*.whl
