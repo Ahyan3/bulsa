@@ -18,6 +18,7 @@ import type { ActivityRow } from "@/lib/activity";
 import { addDays, daysBetween, formatDate, manilaDate } from "@/lib/dates";
 import { balanceHistory, moneyMoved, periodsFor, type BalancePoint } from "@/lib/history";
 import { formatPeso } from "@/lib/money";
+import type { PayLater } from "@/lib/paylater";
 import { WALLET_TYPE_LABEL, type Wallet, type WalletType } from "@/lib/types";
 
 export type DashWallet = Wallet & { created_at: string };
@@ -86,12 +87,12 @@ function Trend({ title, wallets, rows, today, since }: { title: string; wallets:
 }
 
 /** Everything about one wallet: its trend, what happened in it, and what you can do with it. */
-function WalletSheet({ wallet: w, wallets, all, rows, today, since }: { wallet: DashWallet; wallets: DashWallet[]; all: Map<string, Wallet>; rows: ActivityRow[]; today: string; since: string | null }) {
+function WalletSheet({ wallet: w, wallets, all, rows, today, since, later }: { wallet: DashWallet; wallets: DashWallet[]; all: Map<string, Wallet>; rows: ActivityRow[]; today: string; since: string | null; later: PayLater }) {
   const mine = rows.filter((t) => t.wallet_id === w.id || t.to_wallet_id === w.id);
   return (
     <div className="grid gap-4">
       <Trend title="Balance" wallets={[w]} rows={rows} today={today} since={since} />
-      <QuickActions wallets={wallets} today={today} walletId={w.id} />
+      <QuickActions wallets={wallets} today={today} walletId={w.id} later={later} />
       <BalanceForm wallet={w} label="Correct the balance (₱)" />
       <section>
         <h3 className="text-sm font-semibold">Recent activity</h3>
@@ -133,7 +134,7 @@ function WalletSheet({ wallet: w, wallets, all, rows, today, since }: { wallet: 
 }
 
 /** `wallets` are the ones that count, `hidden` only give old activity a name. `since`: activity before it wasn't loaded. */
-export function WalletDashboard({ wallets, hidden, rows, today, since }: { wallets: DashWallet[]; hidden: Wallet[]; rows: ActivityRow[]; today: string; since: string | null }) {
+export function WalletDashboard({ wallets, hidden, rows, today, since, later }: { wallets: DashWallet[]; hidden: Wallet[]; rows: ActivityRow[]; today: string; since: string | null; later: PayLater }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<string | null>(null); // Kept while the dialog closes.
   const [group, setGroup] = useState<"wallet" | "type">("wallet");
@@ -178,7 +179,7 @@ export function WalletDashboard({ wallets, hidden, rows, today, since }: { walle
   return (
     <>
       <Trend title={wallets.length === 1 ? "In your wallet" : `In ${wallets.length} wallets`} wallets={wallets} rows={rows} today={today} since={since} />
-      <QuickActions wallets={wallets} today={today} balances />
+      <QuickActions wallets={wallets} today={today} balances later={later} />
 
       {/* On a computer: beside everything else on the page. */}
       <Card className="grid gap-3 lg:col-start-2 lg:row-span-3 lg:row-start-2">
@@ -258,7 +259,7 @@ export function WalletDashboard({ wallets, hidden, rows, today, since }: { walle
       </section>
 
       <Modal open={openId != null && current != null} onClose={hide} title={current?.name ?? "Wallet"}>
-        {current && <WalletSheet key={current.id} wallet={current} wallets={wallets} all={all} rows={rows} today={today} since={since} />}
+        {current && <WalletSheet key={current.id} wallet={current} wallets={wallets} all={all} rows={rows} today={today} since={since} later={later} />}
       </Modal>
     </>
   );

@@ -22,6 +22,7 @@ import { ThemeQuickSwitch } from "@/components/theme-toggle";
 import { getActiveBills, getSettings, payoutsPerMonth } from "@/lib/data";
 import { billDues, billRepeat, billsInMonth, nextBillDate } from "@/lib/bills";
 import { duesByMonth, groupByMonth, suggestedAllowance, utangCap } from "@/lib/budget";
+import { payLaterOptions } from "@/lib/paylater";
 import { availableCredit, paidBack, type LenderCredit } from "@/lib/credit";
 
 type DueRow = {
@@ -65,7 +66,7 @@ export default async function Dashboard() {
     getSettings(supabase),
     supabase.from("credit_lines").select("*, lender:lenders(name)").eq("archived", false),
     supabase.from("lenders").select("id,name,kind,credit_limit_centavos"),
-    supabase.from("utangs").select("lender_id,installments(amount_centavos,status)"),
+    supabase.from("utangs").select("lender_id,installments(amount_centavos,status,due_date)"),
     getActiveBills(supabase),
   ]);
   const creditLines = (must(creditRes) ?? []) as (CreditLine & { lender: { name: string } | null })[];
@@ -114,21 +115,20 @@ export default async function Dashboard() {
 
   const month = today.slice(0, 7);
   const cap = utangCap(settings);
-  const monthDues = duesByMonth([
+  const dues = [
     ...unpaid,
     ...creditLines.filter((c) => c.min_due_centavos > 0).map((c) => ({ due_date: c.next_due_date, amount_centavos: c.min_due_centavos })),
-  ]).get(month) ?? 0;
+  ];
+  const monthDues = duesByMonth(dues).get(month) ?? 0;
   // Same amount "Received" will add: auto allowances follow the salary, not the last saved amount.
   const { perPayout } = suggestedAllowance(settings, monthDues + billsInMonth(bills, month), payoutsPerMonth(allowances));
   const nextAmount =
     nextAllowance?.auto_amount && settings.monthly_salary_centavos > 0 ? perPayout : (nextAllowance?.amount_centavos ?? 0);
-  const utangs = (must(utangRes) ?? []) as { lender_id: string; installments: { amount_centavos: number; status: string }[] }[];
+  const utangs = (must(utangRes) ?? []) as { lender_id: string; installments: { amount_centavos: number; status: string; due_date: string }[] }[];
   const back = paidBack(utangs);
-  const credit = availableCredit(
-    (must(lenderRes) ?? []) as LenderCredit[],
-    utangs,
-    creditLines,
-  );
+  const lenders = (must(lenderRes) ?? []) as LenderCredit[];
+  const credit = availableCredit(lenders, utangs, creditLines);
+  const later = payLaterOptions({ lenders, utangs, lines: creditLines, dues, bills, salary: settings.monthly_salary_centavos, today });
 
   const hasUtang = unpaid.length > 0 || creditLines.length > 0;
   const steps = [
@@ -235,7 +235,7 @@ export default async function Dashboard() {
         </section>
       )}
 
-      {wallets.length > 0 && <QuickActions wallets={wallets} today={today} />}
+      {wallets.length > 0 && <QuickActions wallets={wallets} today={today} later={later} />}
 
       <section className="grid gap-2">
         <div className="flex items-baseline justify-between">

@@ -11,6 +11,7 @@ import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@
 import { monthLabel, monthsOverCap, suggestedAllowance, utangCap } from "@/lib/budget";
 import { billsInMonth } from "@/lib/bills";
 import { planInstallments } from "@/lib/schedule";
+import { isPayLater, LATER_PREFIX } from "@/lib/paylater";
 import { formatDate, manilaToday } from "@/lib/dates";
 import { plural } from "@/lib/utils";
 
@@ -28,6 +29,8 @@ async function run(fn: () => Promise<ToastMessage | void>): Promise<ActionState>
     return { error: "Something went wrong. Try again." };
   }
 }
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -174,7 +177,9 @@ export async function deleteUtang(_prev: ActionState, fd: FormData): Promise<Act
   return run(async () => {
     const id = str(fd, "id");
     const supabase = await createClient();
+    const spending = await unpaidPurchase(supabase, id);
     check((await supabase.from("utangs").delete().eq("id", id)).error);
+    if (spending.length) check((await supabase.from("transactions").delete().in("id", spending)).error);
     refresh();
     redirect("/utang");
   });
@@ -295,6 +300,66 @@ export async function setBuffer(_prev: ActionState, fd: FormData): Promise<Actio
 
 /* Spending, income, transfers ---------------------------------------- */
 
+/**
+ * Spending on SPayLater or TikTok PayLater: an utang for what is owed, plus the spending itself. The spending has
+ * no wallet, so no balance changes until a due is paid, and installment_id ties it to the utang.
+ */
+async function payLater(supabase: Supabase, fd: FormData, lenderId: string, amount: number, on: string): Promise<ToastMessage> {
+  const lender = must(await supabase.from("lenders").select("id,name").eq("id", lenderId).maybeSingle());
+  if (!lender || !isPayLater(lender.name)) throw new FormError("Pick a wallet or a pay-later app");
+  const total = str(fd, "later_total") ? money(fd, "later_total", "Total with fees") : amount;
+  if (total < amount) throw new FormError("Total with fees can't be less than the amount");
+  const count = Number(str(fd, "later_count"));
+  if (!Number.isInteger(count) || count < 1 || count > 120) throw new FormError("Pick how many months to pay");
+  const firstDue = date(fd, "later_first_due", "First due date");
+  if (firstDue < on) throw new FormError("First due date can't be before the day you bought it");
+  const category = str(fd, "category");
+  const note = str(fd, "note");
+
+  const { data: utangId, error } = await supabase.rpc("create_utang", {
+    p_lender_id: lender.id,
+    p_title: (note || `${category || "Spending"}, ${formatDate(on).split(", ")[1]}`).slice(0, 100),
+    p_principal: amount,
+    p_total: total,
+    p_count: count,
+    p_frequency: "monthly",
+    p_start_date: on,
+    p_first_due: firstDue,
+  });
+  check(error);
+  const first = await supabase.from("installments").select("id").eq("utang_id", utangId).eq("seq", 1).single();
+  const saved = first.error
+    ? first
+    : await supabase.from("transactions").insert({
+        type: "expense",
+        amount_centavos: amount,
+        category: category || null,
+        note: note || null,
+        occurred_on: on,
+        installment_id: first.data.id,
+      });
+  if (saved.error) {
+    // Both or neither, so trying again can't add the utang twice.
+    const undo = await supabase.from("utangs").delete().eq("id", utangId);
+    refresh();
+    if (undo.error) throw new FormError("The utang was added but the spending wasn't. Delete it on the Utang page, then try again.");
+    check(saved.error);
+  }
+  refresh();
+  return {
+    text: `${formatPeso(amount)} on ${lender.name}`,
+    detail: `Added to your utang. ${count === 1 ? "Due" : "First due"} ${formatDate(firstDue)}.`,
+  };
+}
+
+/** The spending that created an utang, while nothing on that utang is paid. */
+async function unpaidPurchase(supabase: Supabase, utangId: string) {
+  const items = must(await supabase.from("installments").select("id,status").eq("utang_id", utangId)) ?? [];
+  if (!items.length || items.some((i) => i.status === "paid")) return [];
+  const rows = must(await supabase.from("transactions").select("id").eq("type", "expense").in("installment_id", items.map((i) => i.id)));
+  return (rows ?? []).map((r) => r.id as string);
+}
+
 export async function recordCash(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     const walletId = str(fd, "wallet_id");
@@ -305,6 +370,8 @@ export async function recordCash(_prev: ActionState, fd: FormData): Promise<Acti
     const on = str(fd, "occurred_on");
     if (on && !DATE_RE.test(on)) throw new FormError("Pick a valid date");
     const supabase = await createClient();
+    if (type === "expense" && walletId.startsWith(LATER_PREFIX))
+      return payLater(supabase, fd, walletId.slice(LATER_PREFIX.length), amount, on || manilaToday());
     check(
       (
         await supabase.rpc("record_cash", {
@@ -341,7 +408,16 @@ export async function transfer(_prev: ActionState, fd: FormData): Promise<Action
 export async function deleteTransaction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     const supabase = await createClient();
-    check((await supabase.rpc("delete_transaction", { p_id: str(fd, "id") })).error);
+    const id = str(fd, "id");
+    const t = must(await supabase.from("transactions").select("type,installment:installments(utang_id)").eq("id", id).maybeSingle());
+    const utangId = (t?.installment as unknown as { utang_id: string } | null)?.utang_id;
+    if (t?.type === "expense" && utangId) {
+      // Bought with a pay-later app: the utang goes too, unless some of it is already paid.
+      const paid = must(await supabase.from("installments").select("id").eq("utang_id", utangId).eq("status", "paid").limit(1));
+      if (paid?.length) throw new FormError("Part of this is already paid. Undo those payments on its Utang page first.");
+      check((await supabase.from("utangs").delete().eq("id", utangId)).error);
+    }
+    check((await supabase.rpc("delete_transaction", { p_id: id })).error);
     refresh();
   });
 }

@@ -1,7 +1,7 @@
 import { ConfirmButton } from "@/components/confirm-button";
 import { RelativeDue } from "@/components/due-badge";
 import { BrandLogo } from "@/components/brand-logo";
-import { WalletPicker } from "@/components/cash-forms";
+import { WalletPicker } from "@/components/wallet-picker";
 import { must } from "@/lib/errors";
 import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
