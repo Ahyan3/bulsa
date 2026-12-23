@@ -8,7 +8,7 @@ import { Toaster } from "@/components/toast";
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <main className="mx-auto max-w-lg px-4 pb-24 pt-3">
+      <main className="mx-auto max-w-lg px-4 pb-24 pt-6">
         <ConnectionBar />
         <Suspense fallback={<PageLoading />}>{children}</Suspense>
       </main>

@@ -46,7 +46,7 @@ function RefreshIcon({ className }: { className?: string }) {
   );
 }
 
-/** Top of every screen: when the numbers are from, a refresh button, pull down to refresh, and the offline notice. */
+/** Top of every screen: pull down to refresh, and while offline, a notice of when the numbers are from. */
 export function ConnectionBar() {
   const router = useRouter();
   const { loadedAt } = useConnection();
@@ -163,13 +163,7 @@ export function ConnectionBar() {
         </span>
       </div>
 
-      {/* Which of the two shows is set in globals.css from <html data-offline>, so a saved page is marked before its scripts run. */}
-      <div className="online-only mb-1 flex h-9 items-center justify-end gap-1 text-xs text-muted-foreground">
-        <span className="tabular">{busy ? "Refreshing…" : loadedAt ? `Updated ${timeText(loadedAt)}` : ""}</span>
-        <button type="button" onClick={refresh} disabled={busy} aria-label="Refresh" className="press -mr-2 flex h-11 w-11 items-center justify-center rounded-full hover:bg-muted">
-          <RefreshIcon className="h-4 w-4" />
-        </button>
-      </div>
+      {/* Shown by globals.css from <html data-offline>, so a saved page is marked before its scripts run. */}
       <div role="status" className="offline-only sticky top-2 z-10 mb-4 flex items-center gap-3 rounded-xl border border-amber-500/50 bg-amber-100 p-3 text-sm text-amber-950 shadow-sm dark:bg-amber-950 dark:text-amber-100">
         <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
           <path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 4-2.4M19 13a10 10 0 0 0-3-2M12 20h.01M2 9a15 15 0 0 1 4-2.6M22 9a15 15 0 0 0-11-4" />

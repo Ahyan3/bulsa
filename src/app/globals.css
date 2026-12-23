@@ -69,7 +69,7 @@
 html { overscroll-behavior-y: contain; }
 
 /* data-offline is "saved" on a copy kept by sw.js, "live" when the connection dropped while the page was open. */
-html:not([data-offline]) .offline-only, html[data-offline] .online-only { display: none; }
+html:not([data-offline]) .offline-only { display: none; }
 
 body {
   background: var(--background);

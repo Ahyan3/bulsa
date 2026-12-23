@@ -10,7 +10,7 @@ export function manilaToday(): string {
   }).format(new Date());
 }
 
-/** The current time, for "Updated 2:15 PM". */
+/** The current time, for "Last updated 2:15 PM". */
 export const now = () => Date.now();
 
 /** Manila date of a timestamp from the database. */
