@@ -147,7 +147,7 @@ export default async function Dashboard() {
   const back = paidBack(utangs);
   const lenders = (must(lenderRes) ?? []) as LenderCredit[];
   const credit = availableCredit(lenders, utangs, creditLines);
-  const later = payLaterOptions({ lenders, utangs, lines: creditLines, dues, bills, salary: settings.monthly_salary_centavos, today });
+  const later = payLaterOptions({ lenders, utangs, lines: creditLines, dues, bills, salary: settings.monthly_salary_centavos, cap, today });
 
   const hasUtang = unpaid.length > 0 || creditLines.length > 0;
   const steps = [

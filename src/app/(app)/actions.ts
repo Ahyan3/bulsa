@@ -126,6 +126,18 @@ export async function addLender(_prev: ActionState, fd: FormData): Promise<Actio
   });
 }
 
+/** Salary cap: stops if new dues push a month's utang over it, unless "Add anyway" is ticked. */
+async function checkCap(supabase: Supabase, fd: FormData, planned: { due_date: string; amount_centavos: number }[]) {
+  const settings = await getSettings(supabase);
+  if (settings.monthly_salary_centavos <= 0 || str(fd, "over_cap_ok") === "on") return;
+  const adds = new Set(planned.map((p) => p.due_date.slice(0, 7)));
+  const over = monthsOverCap([...(await getUpcomingDues(supabase)), ...planned], utangCap(settings)).filter((m) => adds.has(m.month));
+  if (!over.length) return;
+  throw new FormError(
+    `This puts your utang in ${monthLabel(over[0].month)} at ${formatPeso(over[0].total)}, over your cap of ${formatPeso(utangCap(settings))} (${settings.utang_cap_percent}% of salary). Tick "Add anyway" to save it.`,
+  );
+}
+
 export async function createUtang(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     const lenderId = str(fd, "lender_id");
@@ -144,33 +156,22 @@ export async function createUtang(_prev: ActionState, fd: FormData): Promise<Act
 
     const supabase = await createClient();
 
-    // Salary cap: stop if this utang pushes any month's dues over the cap, unless confirmed.
-    const settings = await getSettings(supabase);
-    if (settings.monthly_salary_centavos > 0 && str(fd, "over_cap_ok") !== "on") {
-      const planned = planInstallments(total, count, frequency as Frequency, firstDue);
-      const over = monthsOverCap([...(await getUpcomingDues(supabase)), ...planned], utangCap(settings));
-      if (over.length) {
-        const o = over[0];
-        throw new FormError(
-          `This puts your utang in ${monthLabel(o.month)} at ${formatPeso(o.total)}, over your cap of ${formatPeso(utangCap(settings))} (${settings.utang_cap_percent}% of salary). Tick "Add anyway" to save it.`,
-        );
-      }
-    }
+    await checkCap(supabase, fd, planInstallments(total, count, frequency as Frequency, firstDue));
 
-    // Pay-later lenders have one bill a month, so this goes on top of the bills already there.
+    // One bill a month per lender, so a monthly plan goes on top of the bills already there. Plans paid every
+    // 15 or 30 days stay on their own.
     const lender = must(await supabase.from("lenders").select("name").eq("id", lenderId).maybeSingle());
-    if (lender && isPayLater(lender.name)) {
+    if (lender && isPayLater(lender.name) && frequency !== "monthly") throw new FormError(`${lender.name} is paid monthly. Pick "Month" under Pay every.`);
+    if (frequency === "monthly") {
       if (principal <= 0) throw new FormError("Amount borrowed must be more than ₱0");
-      if (frequency !== "monthly") throw new FormError(`${lender.name} is paid monthly. Pick "Month" under Pay every.`);
-      const added = await supabase.rpc("add_paylater_purchase", {
+      const added = await supabase.rpc("add_loan", {
         p_lender_id: lenderId,
         p_title: title,
         p_amount: principal,
         p_total: total,
         p_months: count,
-        p_bought_on: start,
+        p_borrowed_on: start,
         p_first_due: firstDue,
-        p_log: false,
       });
       check(added.error);
       refresh();
@@ -386,6 +387,47 @@ export async function addPurchase(_prev: ActionState, fd: FormData): Promise<Act
   });
 }
 
+/** A loan: its total is added to the lender's monthly bills, and the cash to the wallet it went into. */
+export async function addLoan(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const amount = money(fd, "amount", "You received");
+    if (amount <= 0) throw new FormError("You received: must be more than ₱0");
+    const on = date(fd, "occurred_on", "Borrowed on");
+    const walletId = str(fd, "wallet_id");
+    if (!walletId) throw new FormError("Pick where the money went");
+    const total = str(fd, "later_total") ? money(fd, "later_total", "Total to pay back") : amount;
+    if (total < amount) throw new FormError("Total to pay back can't be less than what you received");
+    const count = Number(str(fd, "later_count"));
+    if (!Number.isInteger(count) || count < 1 || count > 120) throw new FormError("Months to pay: 1 to 120");
+    const firstDue = date(fd, "later_first_due", "First due date");
+    if (firstDue < on) throw new FormError("First due date can't be before the day you borrowed");
+
+    const supabase = await createClient();
+    const lender = must(await supabase.from("lenders").select("id,name").eq("id", str(fd, "lender_id")).maybeSingle());
+    if (!lender) throw new FormError("This lender is gone. Refresh the page.");
+    await checkCap(supabase, fd, planInstallments(total, count, "monthly", firstDue));
+    check(
+      (
+        await supabase.rpc("add_loan", {
+          p_lender_id: lender.id,
+          p_title: str(fd, "note") || "Loan",
+          p_amount: amount,
+          p_total: total,
+          p_months: count,
+          p_borrowed_on: on,
+          p_first_due: firstDue,
+          p_wallet_id: walletId === "none" ? null : walletId,
+        })
+      ).error,
+    );
+    refresh();
+    return {
+      text: `${formatPeso(amount)} from ${lender.name}`,
+      detail: count === 1 ? `Added to your ${monthLabel(firstDue.slice(0, 7))} bill.` : `Added to ${count} monthly bills, from ${monthLabel(firstDue.slice(0, 7))}.`,
+    };
+  });
+}
+
 export async function removePurchase(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     const supabase = await createClient();
@@ -397,7 +439,7 @@ export async function removePurchase(_prev: ActionState, fd: FormData): Promise<
   });
 }
 
-/** Correct a pay-later lender's unpaid bills to match its app. */
+/** Correct a lender's unpaid bills to match its app. */
 export async function saveBills(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     const [ids, was, amounts, dates] = ["bill_id", "was", "amount", "due_date"].map((k) => fd.getAll(k).map(String));

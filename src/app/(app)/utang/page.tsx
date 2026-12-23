@@ -20,7 +20,7 @@ import { FormDialog, PageActions } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { FREQUENCY_LABEL, type CreditLine, type Lender, type Wallet } from "@/lib/types";
-import { PayLaterCard } from "@/components/pay-later-account";
+import { LenderCard } from "@/components/lender-account";
 import { CreditLines } from "@/components/credit-lines";
 import { addDefaultLenders, addLender, createUtang, deleteLender, deleteUtang, setLenderLimit } from "../actions";
 import { availableCredit, lendersOwed } from "@/lib/credit";
@@ -157,7 +157,7 @@ export default async function UtangPage() {
           </Card>
         )}
         {active.map((r) => {
-          if (r.monthly_bills) return <PayLaterCard key={r.id} id={r.id} name={r.lender?.name ?? r.title} bills={r.installments} wallets={wallets} today={today} />;
+          if (r.monthly_bills) return <LenderCard key={r.id} id={r.id} name={r.lender?.name ?? r.title} bills={r.installments} wallets={wallets} today={today} />;
           const paid = r.installments.filter((i) => i.status === "paid").length;
           const next = r.installments.filter((i) => i.status !== "paid").sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
           const nextDue = next?.due_date;
