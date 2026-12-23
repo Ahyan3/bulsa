@@ -44,7 +44,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
   const lastDue = items.at(-1)?.due_date;
 
   return (
-    <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
+    <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
       <LoadedAt at={now()} />
       <Link href="/utang" className="flex min-h-9 w-fit items-center text-sm font-medium text-primary hover:underline lg:col-span-2 lg:-mb-4">← Utang</Link>
       <header className="flex items-center gap-3 lg:col-span-2">
@@ -87,8 +87,8 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
         </dl>
       </Card>
 
-      <section className="grid gap-2 lg:col-start-1 lg:row-start-3">
-        <h2 className="font-semibold">Installments</h2>
+      <section className="grid gap-2 lg:col-start-1 lg:row-start-3 lg:gap-3 xl:grid-cols-2 xl:items-start">
+        <h2 className="font-semibold xl:col-span-2">Installments</h2>
         {items.map((i) => (
             <Card key={i.id} className="grid gap-2">
               <div className="flex items-center justify-between gap-3">
@@ -134,7 +134,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
       </section>
 
       <PageActions>
-      <FormDialog label="Rename">
+      <FormDialog label="Rename" edits>
         <ActionForm action={renameUtang} success="Renamed" className="flex gap-2">
           <input type="hidden" name="id" value={u.id} />
           <Input name="title" defaultValue={u.title} aria-label="Name" required maxLength={100} />
@@ -142,7 +142,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
         </ActionForm>
       </FormDialog>
 
-      <FormDialog label="Delete this utang">
+      <FormDialog label="Delete this utang" edits>
         <ActionForm action={deleteUtang} className="grid gap-2">
           <input type="hidden" name="id" value={u.id} />
           <p className="text-sm text-muted-foreground">

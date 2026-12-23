@@ -49,7 +49,7 @@ export default async function ActivityPage() {
       <LoadedAt at={now()} />
       <header className="lg:col-span-2">
         <h1 className="text-2xl font-bold tracking-tight">Activity</h1>
-        <p className="text-sm text-muted-foreground">Spending, income, payments and transfers.</p>
+        <p className="text-sm text-muted-foreground lg:max-xl:invisible">Spending, income, payments and transfers.</p>
       </header>
 
       <Card className="lg:sticky lg:top-8 lg:col-start-2 lg:row-start-2">

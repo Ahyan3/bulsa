@@ -80,6 +80,7 @@ export function FormDialog({
   title = label,
   variant = "row",
   primary,
+  edits,
   icon,
   stay,
   children,
@@ -90,6 +91,8 @@ export function FormDialog({
   variant?: "row" | "link" | "tile";
   /** The one thing to do on this page: filled in on a computer, where rows are buttons. */
   primary?: boolean;
+  /** Changes something that exists, so on a computer the button has no plus. */
+  edits?: boolean;
   /** Path of the icon on a tile. */
   icon?: string;
   /** Keep it open after saving, for lists where several rows are edited in one go. */
@@ -109,7 +112,7 @@ export function FormDialog({
         className={cn(
           "disabled:cursor-not-allowed disabled:opacity-50",
           variant === "tile"
-            ? "press flex min-h-20 w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-1 py-2 text-center text-xs font-medium shadow-sm hover:bg-muted/40 lg:min-h-12 lg:flex-row lg:gap-2 lg:text-sm"
+            ? "press flex min-h-20 w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-1 py-2 text-center text-xs font-medium shadow-sm hover:bg-muted/40 xl:min-h-12 xl:flex-row xl:gap-2 xl:text-sm"
             : variant === "row"
             ? cn(
                 "flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-left font-medium shadow-sm hover:bg-muted/40",
@@ -125,7 +128,7 @@ export function FormDialog({
           </svg>
         )}
         {label}
-        {variant === "row" && <span aria-hidden className={cn("text-xl leading-none text-muted-foreground", primary && "lg:text-primary-foreground")}>+</span>}
+        {variant === "row" && <span aria-hidden className={cn("text-xl leading-none text-muted-foreground", primary && "lg:text-primary-foreground", edits && "lg:hidden")}>+</span>}
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title={title} stay={stay} typeFirst>
         {children}

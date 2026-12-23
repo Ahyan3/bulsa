@@ -85,7 +85,7 @@ export function MonthDues({ months, salary, cap, capPercent }: { months: MonthDu
         {salary > 0 && months.length > 1 && <p className="text-xs text-muted-foreground">Dashed line: your {formatPeso(salary)} salary.</p>}
       </Card>
       {months.map((m) => (
-        <div key={m.month} hidden={m.month !== current.month} className="grid gap-2 lg:grid-cols-2 lg:items-start [&[hidden]]:hidden">
+        <div key={m.month} hidden={m.month !== current.month} className="grid gap-2 xl:grid-cols-2 xl:items-start [&[hidden]]:hidden">
           {m.list}
         </div>
       ))}

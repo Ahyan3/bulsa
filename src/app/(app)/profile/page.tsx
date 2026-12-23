@@ -41,7 +41,7 @@ export default async function ProfilePage() {
   const room = borrowingRoom(settings, dues, month);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-6">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-6">
       <LoadedAt at={now()} />
       <header className="flex items-center gap-3 lg:col-span-2">
         <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary text-lg font-bold text-primary-foreground">

@@ -69,7 +69,7 @@ export default async function UtangPage() {
   const totalLeft = active.reduce((s, r) => s + left(r), 0) + creditLines.reduce((s, c) => s + c.balance_centavos, 0);
 
   return (
-    <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
+    <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
       <LoadedAt at={now()} />
       <header className="lg:col-span-2">
         <h1 className="text-2xl font-bold tracking-tight">Utang</h1>
@@ -218,7 +218,7 @@ export default async function UtangPage() {
               )}
             </Card>
           )}
-          <FormDialog label={credit.tracked > 0 ? "Change limits" : "Set your credit limits"} stay>
+          <FormDialog label={credit.tracked > 0 ? "Change limits" : "Set your credit limits"} stay edits>
             <p className="mb-3 text-xs text-muted-foreground">
               Enter the limit or loan offer each app shows. Bulsa takes off what you still owe. Leave it blank to skip a lender.
             </p>

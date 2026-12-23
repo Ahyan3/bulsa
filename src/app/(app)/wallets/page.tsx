@@ -48,7 +48,7 @@ export default async function WalletsPage() {
   const unused = WALLET_CHOICES.filter((c) => !have.has(c.name.toLowerCase()));
 
   return (
-    <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_auto_auto_1fr] lg:items-start lg:gap-6">
+    <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_auto_auto_1fr] lg:items-start lg:gap-6">
       <LoadedAt at={now()} />
       <header className="lg:col-span-2">
         <h1 className="text-2xl font-bold tracking-tight">Wallets</h1>
