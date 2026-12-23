@@ -1,6 +1,8 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { addDays, formatDate, relativeDue } from "@/lib/dates";
+
+export { Badge } from "@/components/ui/badge";
+export { DueBadge } from "@/components/due-badge";
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return <div className={cn("rounded-xl border border-border bg-card p-4 shadow-sm", className)} {...props} />;
@@ -8,34 +10,6 @@ export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
 
 export function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
   return <h2 className={cn("text-sm font-semibold text-muted-foreground", className)} {...props} />;
-}
-
-export function Badge({
-  className,
-  tone = "default",
-  ...props
-}: React.HTMLAttributes<HTMLSpanElement> & { tone?: "default" | "danger" | "success" | "warn" }) {
-  const tones = {
-    default: "bg-muted text-foreground",
-    danger: "bg-destructive/15 text-destructive",
-    success: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-    warn: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-  };
-  return (
-    <span
-      className={cn("inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", tones[tone], className)}
-      {...props}
-    />
-  );
-}
-
-/** Due date, colored by how close it is: red when late, amber within 3 days. */
-export function DueBadge({ date, today }: { date: string; today: string }) {
-  return (
-    <Badge tone={date < today ? "danger" : date <= addDays(today, 3) ? "warn" : "default"}>
-      {formatDate(date)} · {relativeDue(date, today)}
-    </Badge>
-  );
 }
 
 /** `over`: the bar turns red once it passes 100%. */

@@ -1,10 +1,12 @@
 import { ConfirmButton } from "@/components/confirm-button";
+import { RelativeDue } from "@/components/due-badge";
 import { BrandLogo } from "@/components/brand-logo";
 import { WalletPicker } from "@/components/cash-forms";
 import { must } from "@/lib/errors";
+import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
 import { formatPeso } from "@/lib/money";
-import { formatDate, manilaToday, nextPayday, relativeDue } from "@/lib/dates";
+import { formatDate, manilaToday, now, nextPayday } from "@/lib/dates";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { FormDialog } from "@/components/modal";
@@ -40,6 +42,7 @@ export default async function AllowancePage() {
 
   return (
     <div className="grid gap-4">
+      <LoadedAt at={now()} />
       <header>
         <h1 className="text-2xl font-bold tracking-tight">Allowance</h1>
         <p className="text-sm text-muted-foreground">Tap Received when it lands. It goes into the wallet and the next date moves forward.</p>
@@ -66,7 +69,7 @@ export default async function AllowancePage() {
           </div>
           <div className="flex items-center justify-between gap-3">
             <p className={`text-sm ${a.next_date < today ? "text-destructive" : ""}`}>
-              {formatDate(a.next_date)} · {relativeDue(a.next_date, today)}
+              {formatDate(a.next_date)} · <RelativeDue date={a.next_date} today={today} />
             </p>
             <ActionForm action={receiveAllowance} success={`${a.name} added to ${walletName.get(a.wallet_id) ?? "your wallet"}`}>
               <input type="hidden" name="id" value={a.id} />

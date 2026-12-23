@@ -1,8 +1,9 @@
 import Link from "next/link";
+import { LoadedAt, NeedsInternet } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
 import { must } from "@/lib/errors";
 import { centavosToInput, formatPeso } from "@/lib/money";
-import { manilaToday } from "@/lib/dates";
+import { manilaToday, now } from "@/lib/dates";
 import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
 import { billsInMonth } from "@/lib/bills";
 import { borrowingRoom, duesByMonth, savingsTarget, suggestedAllowance, utangCap } from "@/lib/budget";
@@ -41,6 +42,7 @@ export default async function ProfilePage() {
 
   return (
     <div className="grid gap-4">
+      <LoadedAt at={now()} />
       <header className="flex items-center gap-3">
         <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary text-lg font-bold text-primary-foreground">
           {initials}
@@ -153,7 +155,9 @@ export default async function ProfilePage() {
       </Card>
 
       <form action="/auth/signout" method="post">
-        <SubmitButton variant="outline" pendingText="Signing out…" className="w-full text-destructive">Sign out</SubmitButton>
+        <NeedsInternet>
+          <SubmitButton variant="outline" pendingText="Signing out…" className="w-full text-destructive">Sign out</SubmitButton>
+        </NeedsInternet>
       </form>
     </div>
   );

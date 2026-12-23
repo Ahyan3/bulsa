@@ -121,7 +121,7 @@ public final class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " BulsaApp/1.1");
+        s.setUserAgentString(s.getUserAgentString() + " BulsaApp/1.2");
         CookieManager.getInstance().setAcceptCookie(true);
         web.addJavascriptInterface(new Bridge(), "BulsaApp");
         web.setWebViewClient(new Client());
@@ -315,6 +315,18 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (pageGone || offline.getVisibility() == View.VISIBLE) {
+            goBack();
+            return;
+        }
+        // An open dialog closes first, the top one if a picker is open over a form.
+        web.evaluateJavascript("(function(){var d=document.querySelectorAll('dialog[open]');"
+                + "if(!d.length)return false;d[d.length-1].close();return true})()", closed -> {
+            if (!"true".equals(closed) && !isDestroyed()) goBack();
+        });
+    }
+
+    private void goBack() {
         if (!pageGone && web.canGoBack()) web.goBack();
         else super.onBackPressed();
     }

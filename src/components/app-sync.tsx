@@ -1,4 +1,4 @@
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { addDays, manilaToday } from "@/lib/dates";
 import { billDues } from "@/lib/bills";
@@ -13,7 +13,8 @@ type Row = {
 
 /** Inside the Android app only: hands unpaid dues to the phone so it can remind you offline. */
 export async function AppSync() {
-  if (!(await headers()).get("user-agent")?.includes("BulsaApp/")) return null;
+  const inApp = (await headers()).get("user-agent")?.includes("BulsaApp/") || (await cookies()).has("bulsa_app");
+  if (!inApp) return null;
 
   const supabase = await createClient();
   const [inst, credit, bills] = await Promise.all([

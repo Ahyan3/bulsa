@@ -1,45 +1,57 @@
+import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
 import { ImageAutofill } from "@/components/image-autofill";
 import { BrandLogo } from "@/components/brand-logo";
 import { WalletShortcuts, WalletTicks } from "@/components/wallet-brands";
 import { WALLET_CHOICES } from "@/lib/brands";
 import { must } from "@/lib/errors";
-import { centavosToInput, formatPeso } from "@/lib/money";
+import { formatPeso } from "@/lib/money";
 import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { Choices } from "@/components/choices";
 import { Collapsible } from "@/components/collapsible";
 import { FormDialog } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
-import { ConfirmButton } from "@/components/confirm-button";
 import { SubmitButton } from "@/components/submit-button";
-import { WALLET_TYPE_LABEL, type Wallet } from "@/lib/types";
-import { addUsualWallets, addWallet, deleteWallet, renameWallet, setWalletArchived, setWalletBalance } from "../actions";
+import { WALLET_TYPE_LABEL } from "@/lib/types";
+import { WalletDashboard, type DashWallet } from "@/components/wallet-dashboard";
+import { ACTIVITY_COLUMNS, type ActivityRow } from "@/lib/activity";
+import { addDays, manilaToday, now } from "@/lib/dates";
+import { addUsualWallets, addWallet, setWalletArchived } from "../actions";
 
 export const metadata = { title: "Wallets" };
 
+/** Supabase returns at most this many rows. */
+const MAX_ROWS = 1000;
 const WALLET_TYPES = Object.entries(WALLET_TYPE_LABEL).map(([value, label]) => ({ value, label }));
 
 export default async function WalletsPage() {
   const supabase = await createClient();
-  const wallets = (must(
-    await supabase
-      .from("wallets")
-      .select("id,name,type,balance_centavos,archived")
-      .order("archived")
-      .order("created_at"),
-  ) ?? []) as Wallet[];
+  const today = manilaToday();
+  const [walletRes, activityRes] = await Promise.all([
+    supabase.from("wallets").select("id,name,type,balance_centavos,archived,created_at").order("archived").order("created_at"),
+    supabase
+      .from("transactions")
+      .select(ACTIVITY_COLUMNS)
+      .gte("occurred_on", addDays(today, -91))
+      .order("occurred_on", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(MAX_ROWS),
+  ]);
+  const wallets = (must(walletRes) ?? []) as DashWallet[];
+  const rows = (must(activityRes) ?? []) as unknown as ActivityRow[];
+  // Too much activity to load it all: the oldest day may be incomplete, so the trend starts after it.
+  const since = rows.length === MAX_ROWS ? addDays(rows[MAX_ROWS - 1].occurred_on, 1) : null;
   const active = wallets.filter((w) => !w.archived);
   const archived = wallets.filter((w) => w.archived);
   const have = new Set(wallets.map((w) => w.name.toLowerCase()));
   const unused = WALLET_CHOICES.filter((c) => !have.has(c.name.toLowerCase()));
-  const total = active.reduce((s, w) => s + w.balance_centavos, 0);
 
   return (
     <div className="grid gap-4">
+      <LoadedAt at={now()} />
       <header>
         <h1 className="text-2xl font-bold tracking-tight">Wallets</h1>
-        <p className="text-sm text-muted-foreground tabular">Total {formatPeso(total)}</p>
       </header>
 
       {wallets.length === 0 && (
@@ -55,55 +67,7 @@ export default async function WalletsPage() {
         </Card>
       )}
 
-      <div className="grid gap-2 empty:hidden">
-        {active.map((w) => (
-          <Card key={w.id} className="grid gap-3">
-            <div className="flex items-center gap-3">
-              <BrandLogo name={w.name} cash={w.type === "cash"} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{w.name}</p>
-                <p className="text-xs text-muted-foreground">{WALLET_TYPE_LABEL[w.type]}</p>
-              </div>
-              <p className="text-lg font-semibold tabular">{formatPeso(w.balance_centavos)}</p>
-            </div>
-            <ActionForm action={setWalletBalance} success={`${w.name} balance updated`} className="flex gap-2">
-              <input type="hidden" name="id" value={w.id} />
-              <Input
-                name="balance"
-                inputMode="decimal"
-                defaultValue={centavosToInput(w.balance_centavos)}
-                aria-label={`${w.name} balance`}
-                className="tabular"
-                key={w.balance_centavos}
-              />
-              <SubmitButton variant="outline">Update</SubmitButton>
-            </ActionForm>
-            <FormDialog label="Rename, hide or delete" title={w.name} variant="link">
-              <ActionForm action={renameWallet} success="Wallet saved" className="grid gap-3">
-                <input type="hidden" name="id" value={w.id} />
-                <Label>
-                  Name
-                  <Input name="name" defaultValue={w.name} required maxLength={60} />
-                </Label>
-                <Choices name="type" label="Type" options={WALLET_TYPES} defaultValue={w.type} />
-                <SubmitButton>Save</SubmitButton>
-              </ActionForm>
-              <div className="mt-2 flex flex-wrap gap-x-6">
-                <ActionForm action={setWalletArchived} success={`${w.name} hidden`}>
-                  <input type="hidden" name="id" value={w.id} />
-                  <input type="hidden" name="archived" value="true" />
-                  <button className="min-h-9 text-sm text-muted-foreground hover:underline">Hide wallet</button>
-                </ActionForm>
-                <ActionForm action={deleteWallet} success={`${w.name} deleted`}>
-                  <input type="hidden" name="id" value={w.id} />
-                  <ConfirmButton confirm="Tap again to delete">Delete wallet</ConfirmButton>
-                </ActionForm>
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">A hidden wallet isn&apos;t counted in your balance. Deleting also removes its allowance schedules; history stays.</p>
-            </FormDialog>
-          </Card>
-        ))}
-      </div>
+      {active.length > 0 && <WalletDashboard wallets={active} hidden={archived} rows={rows} today={today} since={since} />}
 
       <FormDialog label="Add a wallet">
         <ActionForm action={addWallet} resetOnSuccess success="Wallet added" className="grid gap-3">

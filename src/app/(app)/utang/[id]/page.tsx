@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
 import { dbErrorText, FormError, must } from "@/lib/errors";
 import { formatPeso } from "@/lib/money";
-import { addDays, formatDate, manilaToday, relativeDue } from "@/lib/dates";
+import { addDays, formatDate, manilaToday, now } from "@/lib/dates";
 import { Badge, Card, Steps } from "@/components/ui/card";
+import { RelativeDue } from "@/components/due-badge";
 import { BrandLogo } from "@/components/brand-logo";
 import { Input } from "@/components/ui/input";
 import { FormDialog } from "@/components/modal";
@@ -43,6 +45,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
 
   return (
     <div className="grid gap-4">
+      <LoadedAt at={now()} />
       <Link href="/utang" className="flex min-h-9 w-fit items-center text-sm font-medium text-primary">← Utang</Link>
       <header className="flex items-center gap-3">
         <BrandLogo name={u.lender?.name ?? u.title} size="lg" />
@@ -99,7 +102,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
                     </p>
                   ) : (
                     <Badge tone={i.due_date < today ? "danger" : i.due_date <= addDays(today, 3) ? "warn" : "default"}>
-                      {relativeDue(i.due_date, today)}
+                      <RelativeDue date={i.due_date} today={today} />
                     </Badge>
                   )}
                 </div>

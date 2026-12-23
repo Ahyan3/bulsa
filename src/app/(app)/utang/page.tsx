@@ -4,9 +4,10 @@ import { BrandLogo } from "@/components/brand-logo";
 import { LogoPicker } from "@/components/logo-picker";
 import { must } from "@/lib/errors";
 import { ImageAutofill } from "@/components/image-autofill";
+import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
 import { centavosToInput, formatPeso } from "@/lib/money";
-import { addDays, formatDate, manilaToday } from "@/lib/dates";
+import { addDays, formatDate, manilaToday, now } from "@/lib/dates";
 import { Badge, Card, Progress, Steps } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { Choices } from "@/components/choices";
@@ -69,6 +70,7 @@ export default async function UtangPage() {
 
   return (
     <div className="grid gap-4">
+      <LoadedAt at={now()} />
       <header>
         <h1 className="text-2xl font-bold tracking-tight">Utang</h1>
         <p className="text-sm text-muted-foreground tabular">{totalLeft > 0 ? `${formatPeso(totalLeft)} left to pay` : "Nothing left to pay"}</p>
