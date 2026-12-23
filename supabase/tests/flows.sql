@@ -362,6 +362,58 @@ begin
   assert (select balance_centavos from wallets where name = 'LoanCash') = 300000 - 190330, 'loan wallet untouched';
   assert (select (monthly_bills, title, frequency) from utangs where lender_id = '44444444-0000-0000-0000-000000000002') = (false, 'Quick cash'::text, '15d'::text), '15-day plan left alone';
 end $$;
+-- Import: everything out and back in, for the person with the most kinds of entries.
+create function pg_temp.dump(p_user uuid) returns jsonb language plpgsql as $$
+declare t text; r jsonb; o jsonb := '{}';
+begin
+  foreach t in array array['settings','wallets','lenders','utangs','installments','paylater_purchases','credit_lines','bills','allowances','transactions'] loop
+    execute format('select coalesce(jsonb_agg(to_jsonb(q) order by to_jsonb(q)::text), ''[]'') from public.%I q where user_id = $1', t) into r using p_user;
+    o := o || jsonb_build_object(t, r);
+  end loop;
+  return o;
+end $$;
+create temp table copy as select pg_temp.dump('11111111-1111-1111-1111-111111111111') j, pg_temp.dump('55555555-5555-5555-5555-555555555555') other;
+grant select on copy to authenticated;
+do $$ begin
+  assert (select jsonb_array_length(j->'transactions') > 5 and jsonb_array_length(j->'installments') > 5 and jsonb_array_length(j->'bills') > 0 from copy), 'something to import';
+end $$;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+update wallets set balance_centavos = 1;
+insert into wallets (name, type) values ('Added later', 'cash');
+do $$
+declare v_id uuid := gen_random_uuid(); bad jsonb;
+begin
+  perform import_data(v_id, (select j from copy));
+  assert not exists (select 1 from wallets where name = 'Added later'), 'replaced, not merged';
+  insert into wallets (name, type) values ('After import', 'cash');
+  perform import_data(v_id, (select j from copy));
+  assert exists (select 1 from wallets where name = 'After import'), 'a retry does not run twice';
+  delete from wallets where name = 'After import';
+  -- A bad file changes nothing, and neither do ones with a missing table or an unknown column.
+  foreach bad in array array[
+    (select jsonb_set(j, '{transactions,0,amount_centavos}', '-5') from copy),
+    (select j - 'bills' from copy),
+    (select jsonb_set(j, '{wallets,0,colour}', '"red"') from copy),
+    (select j || '{"goals": []}' from copy)
+  ] loop
+    begin
+      perform import_data(gen_random_uuid(), bad);
+      raise exception 'should not reach';
+    exception when others then assert sqlerrm <> 'should not reach', 'bad file refused';
+    end;
+  end loop;
+  -- An older backup without a newer column gets that column's default.
+  perform import_data(gen_random_uuid(), (select jsonb_set(j, '{wallets}', (select jsonb_agg(w - 'archived') from jsonb_array_elements(j->'wallets') w)) from copy));
+  assert not exists (select 1 from wallets where archived is distinct from false), 'default for a missing column';
+  perform import_data(gen_random_uuid(), (select j from copy));
+end $$;
+reset role;
+do $$ begin
+  assert pg_temp.dump('11111111-1111-1111-1111-111111111111') = (select j from copy), 'every row came back the same';
+  assert pg_temp.dump('55555555-5555-5555-5555-555555555555') = (select other from copy), 'nobody else was touched';
+end $$;
+
 -- Every table: row level security on, an owner, four rules, and nothing for people who aren't signed in.
 do $$
 declare t record;

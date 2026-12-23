@@ -32,7 +32,8 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 - Light / Dark / Auto theme, saved per device.
 - Fill from screenshot: utang, credit line, spending and wallet forms read a screenshot with AI (Vercel AI Gateway, `anthropic/claude-haiku-5.5`; override with `BULSA_EXTRACT_MODEL`). On Vercel it authenticates with the project's OIDC token; locally set `AI_GATEWAY_API_KEY`.
 
-- Download my data (Profile): one JSON file with every entry (`/api/export`). A new table goes in `src/lib/export.ts`.
+- Download my data (Profile): one JSON file with every entry (`/api/export`). A new table goes in `src/lib/export.ts` and `import_data` (let a backup without it through).
+- Import my data (Profile): replaces everything with a downloaded file, never merges. The file is checked first (`readBackup`), the current data is downloaded, then `import_data` deletes and inserts in one transaction, so a failure changes nothing. In another account the rows get new ids. Done in Chrome on phones: the Android app can't save files.
 - Password sign-in: set it in Profile. The emailed link still works.
 
 ## Phone and computer

@@ -7,12 +7,12 @@ import { manilaToday, now } from "@/lib/dates";
 import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
 import { billsInMonth } from "@/lib/bills";
 import { borrowingRoom, duesByMonth, savingsTarget, suggestedAllowance, utangCap } from "@/lib/budget";
-import { buttonVariants } from "@/components/ui/button";
 import { Card, CardTitle, Progress } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { YourData } from "@/components/your-data";
 import { PasswordForm } from "@/components/password-form";
 import { saveProfile } from "../actions";
 
@@ -136,12 +136,8 @@ export default async function ProfilePage() {
         <PasswordForm email={email} />
       </Card>
 
-      <Card className="flex items-center justify-between gap-3">
-        <div>
-          <p className="font-medium">Your data</p>
-          <p className="text-xs text-muted-foreground">Save a copy of everything. On a phone, open Bulsa in Chrome to download it.</p>
-        </div>
-        <a href="/api/export" download className={buttonVariants({ variant: "outline", className: "shrink-0" })}>Download my data</a>
+      <Card>
+        <YourData />
       </Card>
 
       <Card className="flex items-center justify-between gap-3">
