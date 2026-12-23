@@ -37,3 +37,12 @@ export function availableCredit(lenders: LenderCredit[], utangs: UtangOwed[], li
     available: tracked.reduce((s, r) => s + (r.available ?? 0), 0),
   };
 }
+
+/** Paid part of every loan and installment plan, finished ones included, so the number never drops when one ends. */
+export function paidBack(utangs: { installments: { amount_centavos: number; status: string }[] }[]) {
+  const all = utangs.flatMap((u) => u.installments);
+  const total = all.reduce((s, i) => s + i.amount_centavos, 0);
+  const paid = all.filter((i) => i.status === "paid").reduce((s, i) => s + i.amount_centavos, 0);
+  // Rounded down, so 100% only shows when nothing is left.
+  return { total, paid, percent: total > 0 ? Math.floor((paid / total) * 100) : 0 };
+}

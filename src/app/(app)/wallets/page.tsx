@@ -1,5 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { ImageAutofill } from "@/components/image-autofill";
+import { BrandLogo } from "@/components/brand-logo";
+import { WalletShortcuts, WalletTicks } from "@/components/wallet-brands";
+import { WALLET_CHOICES } from "@/lib/brands";
 import { must } from "@/lib/errors";
 import { centavosToInput, formatPeso } from "@/lib/money";
 import { Card } from "@/components/ui/card";
@@ -9,7 +12,7 @@ import { ActionForm } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
 import { SubmitButton } from "@/components/submit-button";
 import { WALLET_TYPE_LABEL, type Wallet } from "@/lib/types";
-import { addDefaultWallets, addWallet, deleteWallet, renameWallet, setWalletArchived, setWalletBalance } from "../actions";
+import { addUsualWallets, addWallet, deleteWallet, renameWallet, setWalletArchived, setWalletBalance } from "../actions";
 
 export const metadata = { title: "Wallets" };
 
@@ -24,6 +27,8 @@ export default async function WalletsPage() {
   ) ?? []) as Wallet[];
   const active = wallets.filter((w) => !w.archived);
   const archived = wallets.filter((w) => w.archived);
+  const have = new Set(wallets.map((w) => w.name.toLowerCase()));
+  const unused = WALLET_CHOICES.filter((c) => !have.has(c.name.toLowerCase()));
   const total = active.reduce((s, w) => s + w.balance_centavos, 0);
 
   return (
@@ -35,9 +40,13 @@ export default async function WalletsPage() {
 
       {wallets.length === 0 && (
         <Card className="grid gap-3">
-          <p className="text-sm">No wallets yet. Add GoTyme, MariBank, GCash, RCBC and Cash at ₱0, then set each balance.</p>
-          <ActionForm action={addDefaultWallets} success="Wallets added">
-            <SubmitButton className="w-full">Add my usual wallets</SubmitButton>
+          <div>
+            <h2 className="font-semibold">Where is your money?</h2>
+            <p className="text-sm text-muted-foreground">Tap the ones you use. They start at ₱0, then you set each balance.</p>
+          </div>
+          <ActionForm action={addUsualWallets} className="grid gap-3">
+            <WalletTicks choices={WALLET_CHOICES} />
+            <SubmitButton pendingText="Adding…">Add these wallets</SubmitButton>
           </ActionForm>
         </Card>
       )}
@@ -45,8 +54,9 @@ export default async function WalletsPage() {
       <div className="grid gap-2 empty:hidden">
         {active.map((w) => (
           <Card key={w.id} className="grid gap-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
+            <div className="flex items-center gap-3">
+              <BrandLogo name={w.name} cash={w.type === "cash"} />
+              <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{w.name}</p>
                 <p className="text-xs text-muted-foreground">{WALLET_TYPE_LABEL[w.type]}</p>
               </div>
@@ -95,6 +105,7 @@ export default async function WalletsPage() {
 
       <Collapsible summary="Add a wallet">
         <ActionForm action={addWallet} resetOnSuccess success="Wallet added" className="grid gap-3">
+          {unused.length > 0 && <WalletShortcuts choices={unused} />}
           <ImageAutofill kind="wallet" />
           <Label>
             Name
@@ -121,8 +132,10 @@ export default async function WalletsPage() {
           <div className="grid gap-2">
             {archived.map((w) => (
               <div key={w.id} className="flex items-center justify-between gap-3 text-sm">
-                <span>
-                  {w.name} · <span className="tabular">{formatPeso(w.balance_centavos)}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <BrandLogo name={w.name} cash={w.type === "cash"} size="sm" />
+                  <span className="truncate">{w.name}</span>
+                  <span className="shrink-0 text-muted-foreground tabular">{formatPeso(w.balance_centavos)}</span>
                 </span>
                 <ActionForm action={setWalletArchived} success={`${w.name} is back`}>
                   <input type="hidden" name="id" value={w.id} />

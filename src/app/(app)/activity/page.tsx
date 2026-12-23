@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ConfirmButton } from "@/components/confirm-button";
+import { BrandLogo } from "@/components/brand-logo";
 import { must } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
 import { formatPeso } from "@/lib/money";
@@ -8,15 +9,27 @@ import { Card } from "@/components/ui/card";
 import { Collapsible } from "@/components/collapsible";
 import { ActionForm } from "@/components/action-form";
 import { CashForm, TransferForm } from "@/components/cash-forms";
-import type { Transaction, Wallet } from "@/lib/types";
+import { EXPENSE_CATEGORIES, type Transaction, type Wallet } from "@/lib/types";
 import { deleteTransaction } from "../actions";
 
 export const metadata = { title: "Activity" };
 
 type Row = Transaction & {
-  installment: { seq: number; utang: { title: string } | null } | null;
-  credit_line: { name: string } | null;
+  installment: { seq: number; utang: { title: string; lender: { name: string } | null } | null } | null;
+  credit_line: { name: string; lender: { name: string } | null } | null;
 };
+
+const EMOJI = new Map(EXPENSE_CATEGORIES.map((c) => [c.name, c.emoji]));
+
+/** Spending shows what it was for. Everything else shows where the money went or came from. */
+function RowIcon({ t, wallets }: { t: Row; wallets: Map<string, Wallet> }) {
+  if (t.type === "expense")
+    return <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-lg">{EMOJI.get(t.category ?? "") ?? "✨"}</span>;
+  const lender = t.installment?.utang?.lender?.name ?? t.credit_line?.lender?.name;
+  if (t.type === "payment" && lender) return <BrandLogo name={lender} />;
+  const w = wallets.get((t.type === "transfer" ? t.to_wallet_id : t.wallet_id) ?? "");
+  return w ? <BrandLogo name={w.name} cash={w.type === "cash"} /> : <span aria-hidden className="h-10 w-10 shrink-0 rounded-xl bg-muted" />;
+}
 
 const PAGE = 100;
 
@@ -27,7 +40,7 @@ export default async function ActivityPage() {
   const [txRes, walletRes, monthRes] = await Promise.all([
     supabase
       .from("transactions")
-      .select("id,wallet_id,to_wallet_id,type,amount_centavos,category,installment_id,credit_line_id,occurred_on,note,installment:installments(seq,utang:utangs(title)),credit_line:credit_lines(name)")
+      .select("id,wallet_id,to_wallet_id,type,amount_centavos,category,installment_id,credit_line_id,occurred_on,note,installment:installments(seq,utang:utangs(title,lender:lenders(name))),credit_line:credit_lines(name,lender:lenders(name))")
       .order("occurred_on", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(PAGE),
@@ -38,6 +51,7 @@ export default async function ActivityPage() {
   const allWallets = (must(walletRes) ?? []) as Wallet[];
   const wallets = allWallets.filter((w) => !w.archived);
   const name = new Map(allWallets.map((w) => [w.id, w.name]));
+  const walletById = new Map(allWallets.map((w) => [w.id, w]));
   const month = must(monthRes) ?? [];
   const sum = (t: string) => month.filter((m) => m.type === t).reduce((s, m) => s + m.amount_centavos, 0);
 
@@ -108,7 +122,8 @@ export default async function ActivityPage() {
               ].filter((d) => d && d !== label);
               return (
                 <div key={t.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                  <div className="min-w-0">
+                  <RowIcon t={t} wallets={walletById} />
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{label}</p>
                     {details.length > 0 && <p className="truncate text-xs text-muted-foreground">{details.join(" · ")}</p>}
                   </div>

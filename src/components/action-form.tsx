@@ -30,7 +30,8 @@ export function ActionForm({
       const next = await action(prev, fd);
       if (next?.ok) {
         if (resetOnSuccess) ref.current?.reset();
-        if (success) toast(success);
+        const message = next.toast ?? success;
+        if (message) toast(message);
       }
       return next;
     } catch (e) {

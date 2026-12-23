@@ -20,6 +20,8 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 
 - Profile: name, monthly salary, utang cap % and savings %. The cap warns before new utang goes over it, and "Auto" allowances get salary − this month's dues − savings, split per payout.
 - Available credit/loan: set each lender's limit; available = limit − what you owe that lender.
+- Bank, e-wallet and lender logos, matched by name (`src/lib/brands.ts`, files in `public/brands/`). Unknown names show initials.
+- Paid back so far: how much of all loans and installments is paid, with confetti when one is finished.
 - Light / Dark / Auto theme, saved per device.
 - Fill from screenshot: utang, credit line, spending and wallet forms read a screenshot with AI (Vercel AI Gateway, `anthropic/claude-haiku-5.5`; override with `BULSA_EXTRACT_MODEL`). On Vercel it authenticates with the project's OIDC token; locally set `AI_GATEWAY_API_KEY`.
 

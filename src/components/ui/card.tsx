@@ -43,7 +43,21 @@ export function Progress({ value, over = false, className }: { value: number; ov
   const pct = Math.max(0, Math.min(100, value));
   return (
     <div className={cn("h-2 w-full overflow-hidden rounded-full bg-muted", className)}>
-      <div className={cn("h-full rounded-full", over && value > 100 ? "bg-destructive" : "bg-primary")} style={{ width: `${pct}%` }} />
+      <div className={cn("grow h-full rounded-full", over && value > 100 ? "bg-destructive" : "bg-primary")} style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+/** One block per installment, so each payment fills a block. Long schedules use a plain bar. */
+export function Steps({ paid, total }: { paid: number; total: number }) {
+  if (total > 24) return <Progress value={(paid / total) * 100} />;
+  return (
+    <div className="flex gap-1" aria-hidden>
+      {Array.from({ length: total }, (_, i) => (
+        <span key={i} className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+          {i < paid && <span className="grow block h-full bg-primary" style={{ animationDelay: `${Math.min(i, 12) * 40}ms` }} />}
+        </span>
+      ))}
     </div>
   );
 }

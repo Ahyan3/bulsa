@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { BrandLogo } from "@/components/brand-logo";
 import { must } from "@/lib/errors";
 import { plural } from "@/lib/utils";
 import { formatPeso } from "@/lib/money";
@@ -16,7 +17,7 @@ import { CashForm } from "@/components/cash-forms";
 import { ThemeQuickSwitch } from "@/components/theme-toggle";
 import { getSettings, payoutsPerMonth } from "@/lib/data";
 import { duesByMonth, suggestedAllowance, utangCap } from "@/lib/budget";
-import { availableCredit, type LenderCredit } from "@/lib/credit";
+import { availableCredit, paidBack, type LenderCredit } from "@/lib/credit";
 
 type DueRow = {
   id: string;
@@ -26,18 +27,21 @@ type DueRow = {
   utang: { id: string; title: string; installment_count: number; lender: { name: string } | null } | null;
 };
 
-function DueLines({ title, detail, amount, date, today }: { title: string; detail: string; amount: number; date: string; today: string }) {
+function DueLines({ title, lender, detail, amount, date, today }: { title: string; lender: string; detail: string; amount: number; date: string; today: string }) {
   return (
-    <>
-      <span className="flex items-baseline justify-between gap-3">
-        <span className="truncate font-medium">{title}</span>
-        <span className="font-semibold tabular">{formatPeso(amount)}</span>
+    <span className="flex items-center gap-3">
+      <BrandLogo name={lender} />
+      <span className="grid min-w-0 flex-1 gap-1">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="truncate font-medium">{title}</span>
+          <span className="font-semibold tabular">{formatPeso(amount)}</span>
+        </span>
+        <span className="flex items-center justify-between gap-3">
+          <span className="truncate text-xs text-muted-foreground">{detail}</span>
+          <DueBadge date={date} today={today} />
+        </span>
       </span>
-      <span className="flex items-center justify-between gap-3">
-        <span className="truncate text-xs text-muted-foreground">{detail}</span>
-        <DueBadge date={date} today={today} />
-      </span>
-    </>
+    </span>
   );
 }
 
@@ -45,7 +49,7 @@ export default async function Dashboard() {
   const supabase = await createClient();
   const today = manilaToday();
 
-  const [walletsRes, unpaidRes, allowRes, settings, creditRes, lenderRes, activeUtangRes] = await Promise.all([
+  const [walletsRes, unpaidRes, allowRes, settings, creditRes, lenderRes, utangRes] = await Promise.all([
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").eq("archived", false).order("created_at"),
     supabase
       .from("installments")
@@ -54,11 +58,11 @@ export default async function Dashboard() {
       .order("due_date"),
     supabase.from("allowances").select("id,wallet_id,name,amount_centavos,schedule_days,next_date,auto_amount").order("next_date"),
     getSettings(supabase),
-    supabase.from("credit_lines").select("*").eq("archived", false),
+    supabase.from("credit_lines").select("*, lender:lenders(name)").eq("archived", false),
     supabase.from("lenders").select("id,name,kind,credit_limit_centavos"),
-    supabase.from("utangs").select("lender_id,installments(amount_centavos,status)").eq("status", "active"),
+    supabase.from("utangs").select("lender_id,installments(amount_centavos,status)"),
   ]);
-  const creditLines = (must(creditRes) ?? []) as CreditLine[];
+  const creditLines = (must(creditRes) ?? []) as (CreditLine & { lender: { name: string } | null })[];
 
   const wallets = (must(walletsRes) ?? []) as Wallet[];
   const unpaid = (must(unpaidRes) ?? []) as unknown as DueRow[];
@@ -97,9 +101,12 @@ export default async function Dashboard() {
   const { perPayout } = suggestedAllowance(settings, monthDues, payoutsPerMonth(allowances));
   const nextAmount =
     nextAllowance?.auto_amount && settings.monthly_salary_centavos > 0 ? perPayout : (nextAllowance?.amount_centavos ?? 0);
+  const utangs = (must(utangRes) ?? []) as { lender_id: string; installments: { amount_centavos: number; status: string }[] }[];
+  const back = paidBack(utangs);
+  const lastDue = unpaid.at(-1)?.due_date;
   const credit = availableCredit(
     (must(lenderRes) ?? []) as LenderCredit[],
-    (must(activeUtangRes) ?? []) as { lender_id: string; installments: { amount_centavos: number; status: string }[] }[],
+    utangs,
     creditLines,
   );
 
@@ -209,6 +216,39 @@ export default async function Dashboard() {
       </div>
 
       {wallets.length > 0 && (
+        <ul aria-label="Wallets" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1">
+          {wallets.map((w) => (
+            <li key={w.id} className="shrink-0">
+              <Link href="/wallets" className="press flex items-center gap-2 rounded-xl border border-border bg-card py-2 pl-2 pr-3 shadow-sm">
+                <BrandLogo name={w.name} cash={w.type === "cash"} />
+                <span className="grid">
+                  <span className="max-w-32 truncate text-xs text-muted-foreground">{w.name}</span>
+                  <span className="text-sm font-semibold tabular">{formatPeso(w.balance_centavos)}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {back.total > 0 && (
+        <Link href="/utang">
+          <Card className="grid gap-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+              <span className="font-medium">Paid back so far</span>
+              <span className="text-muted-foreground tabular">{formatPeso(back.paid)} of {formatPeso(back.total)}</span>
+            </div>
+            <Progress value={(back.paid / back.total) * 100} />
+            <p className="text-xs text-muted-foreground">
+              {lastDue
+                ? `${back.percent}% of your loans and installments. Last payment ${formatDate(lastDue, true)}.`
+                : "Every loan and installment is paid. Nice."}
+            </p>
+          </Card>
+        </Link>
+      )}
+
+      {wallets.length > 0 && (
         <Collapsible summary="Log spending">
           <CashForm wallets={wallets} type="expense" today={today} />
         </Collapsible>
@@ -223,9 +263,10 @@ export default async function Dashboard() {
         {nextDues.map(({ installment: i, line: c }) =>
           i ? (
             <Card key={i.id} className="grid gap-3">
-              <Link href={`/utang/${i.utang?.id}`} className="grid gap-1">
+              <Link href={`/utang/${i.utang?.id}`}>
                 <DueLines
                   title={i.utang?.title ?? "Utang"}
+                  lender={i.utang?.lender?.name ?? i.utang?.title ?? "Utang"}
                   detail={`${i.seq}/${i.utang?.installment_count} · ${i.utang?.lender?.name ?? ""}`}
                   amount={i.amount_centavos}
                   date={i.due_date}
@@ -238,8 +279,8 @@ export default async function Dashboard() {
             </Card>
           ) : c ? (
             <Link key={c.id} href="/utang#credit-lines">
-              <Card className="grid gap-1">
-                <DueLines title={c.name} detail="Minimum due" amount={c.min_due_centavos} date={c.next_due_date} today={today} />
+              <Card>
+                <DueLines title={c.name} lender={c.lender?.name ?? c.name} detail="Minimum due" amount={c.min_due_centavos} date={c.next_due_date} today={today} />
               </Card>
             </Link>
           ) : null,

@@ -1,10 +1,12 @@
 import { ConfirmButton } from "@/components/confirm-button";
+import { BrandLogo } from "@/components/brand-logo";
+import { WalletPicker } from "@/components/cash-forms";
 import { must } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
 import { formatPeso } from "@/lib/money";
 import { formatDate, manilaToday, nextPayday, relativeDue } from "@/lib/dates";
 import { Badge, Card } from "@/components/ui/card";
-import { Input, Label, Select } from "@/components/ui/input";
+import { Input, Label } from "@/components/ui/input";
 import { Collapsible } from "@/components/collapsible";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
@@ -28,6 +30,7 @@ export default async function AllowancePage() {
   const allowances = (must(allowRes) ?? []) as (Allowance & { auto_amount: boolean })[];
   const wallets = (must(walletRes) ?? []) as Wallet[];
   const walletName = new Map(wallets.map((w) => [w.id, w.name]));
+  const walletById = new Map(wallets.map((w) => [w.id, w]));
   const hasSalary = settings.monthly_salary_centavos > 0;
   const monthDues = duesByMonth(dues).get(today.slice(0, 7)) ?? 0;
   const { perPayout } = suggestedAllowance(settings, monthDues, payoutsPerMonth(allowances) || 2);
@@ -41,8 +44,11 @@ export default async function AllowancePage() {
 
       {allowances.map((a) => (
         <Card key={a.id} className="grid gap-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
+          <div className="flex items-start gap-3">
+            {walletById.has(a.wallet_id) && (
+              <BrandLogo name={walletById.get(a.wallet_id)!.name} cash={walletById.get(a.wallet_id)!.type === "cash"} />
+            )}
+            <div className="min-w-0 flex-1">
               <p className="truncate font-medium">{a.name}</p>
               <p className="text-xs text-muted-foreground">
                 Into {walletName.get(a.wallet_id) ?? "a hidden wallet"} · every {a.schedule_days.join(" & ")}
@@ -91,18 +97,11 @@ export default async function AllowancePage() {
               Name
               <Input name="name" defaultValue="Allowance" />
             </Label>
-            <Label>
+            <Label className="col-span-2">
               Amount (₱)
               <Input name="amount" inputMode="decimal" required placeholder="2,500.00" className="tabular" />
             </Label>
-            <Label>
-              Goes into
-              <Select name="wallet_id" defaultValue={wallets[0].id}>
-                {wallets.map((w) => (
-                  <option key={w.id} value={w.id}>{w.name}</option>
-                ))}
-              </Select>
-            </Label>
+            <WalletPicker wallets={wallets} label="Goes into" className="col-span-2" />
             <Label>
               Days of month
               <Input name="days" defaultValue="15, 30" required />
