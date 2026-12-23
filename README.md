@@ -37,6 +37,12 @@ One set of pages. Below 1024px wide (Tailwind `lg`) it is the phone layout and A
 - Column wrappers are `contents lg:grid`: on phones their children sit in the page's own grid, in source order.
 - A page's main buttons go in `<PageActions>`: rows on phones, top right on a computer.
 
+## Swiping (phone layout)
+
+- `SwipeCard` (`src/components/swipe-card.tsx`): right shows Edit and Delete, left shows one more thing: past payments (bills), Pay (utang, credit lines), Money in and Spend (wallets), Repeat (activity), Skip (allowance). Each button opens a dialog, so a swipe alone changes nothing. Tab and screen readers reach the buttons without swiping, and tapping a card opens its details.
+- `MonthPager`: Home's Pay next moves between months, with arrows that do the same. Past months show what was paid.
+- `useSwipe` (`src/lib/swipe.ts`) leaves up-and-down drags to the browser and ignores drags that start at the screen's edge, where the phone's back gesture is.
+
 ## Offline and refresh
 
 - `public/sw.js` keeps a read-only copy of the main screens and each utang. Online, every page still comes from the network; the copy is used only when the network fails or takes over 4 seconds. Each screen is saved when it opens; all of them are renewed when the app opens (at most every 5 minutes) and after every change. Never rename its two caches: a new `sw.js` must keep the copies people already have.

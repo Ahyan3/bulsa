@@ -12,7 +12,7 @@ import { monthLabel, monthsOverCap, suggestedAllowance, utangCap } from "@/lib/b
 import { billsInMonth } from "@/lib/bills";
 import { planInstallments } from "@/lib/schedule";
 import { isPayLater, LATER_PREFIX } from "@/lib/paylater";
-import { formatDate, manilaToday } from "@/lib/dates";
+import { formatDate, manilaToday, nextPayday } from "@/lib/dates";
 import { plural } from "@/lib/utils";
 
 export type ActionState = { error?: string; ok?: number; toast?: ToastMessage } | undefined;
@@ -248,34 +248,60 @@ export async function unpayInstallment(_prev: ActionState, fd: FormData): Promis
 
 /* Allowance & settings ----------------------------------------------- */
 
+function allowanceFields(fd: FormData) {
+  const walletId = str(fd, "wallet_id");
+  if (!walletId) throw new FormError("Pick the wallet it goes into");
+  const amount = money(fd, "amount", "Amount");
+  if (amount <= 0) throw new FormError("Amount must be more than ₱0");
+  const days = str(fd, "days")
+    .split(/[,\s]+/)
+    .filter(Boolean)
+    .map(Number);
+  if (!days.length || days.some((d) => !Number.isInteger(d) || d < 1 || d > 31))
+    throw new FormError("Days: numbers 1 to 31, like 15, 30");
+  return {
+    wallet_id: walletId,
+    name: str(fd, "name") || "Allowance",
+    amount_centavos: amount,
+    schedule_days: [...new Set(days)].sort((a, b) => a - b),
+    next_date: date(fd, "next_date", "Next allowance date"),
+  };
+}
+
 export async function addAllowance(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    const walletId = str(fd, "wallet_id");
-    if (!walletId) throw new FormError("Pick the wallet it goes into");
-    const name = str(fd, "name") || "Allowance";
-    const amount = money(fd, "amount", "Amount");
-    if (amount <= 0) throw new FormError("Amount must be more than ₱0");
-    const days = str(fd, "days")
-      .split(/[,\s]+/)
-      .filter(Boolean)
-      .map(Number);
-    if (!days.length || days.some((d) => !Number.isInteger(d) || d < 1 || d > 31))
-      throw new FormError("Days: numbers 1 to 31, like 15, 30");
-    const nextDate = date(fd, "next_date", "Next allowance date");
+    const row = { ...allowanceFields(fd), auto_amount: str(fd, "auto_amount") === "on" };
     const supabase = await createClient();
-    check(
-      (
-        await supabase.from("allowances").insert({
-          wallet_id: walletId,
-          name,
-          amount_centavos: amount,
-          schedule_days: [...new Set(days)].sort((a, b) => a - b),
-          next_date: nextDate,
-          auto_amount: str(fd, "auto_amount") === "on",
-        })
-      ).error,
-    );
+    check((await supabase.from("allowances").insert(row)).error);
     refresh();
+  });
+}
+
+export async function updateAllowance(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const row = allowanceFields(fd);
+    // Without a salary the form has no "Adjust to my salary" box, so that setting stays as it is.
+    const auto = str(fd, "has_auto") ? { auto_amount: str(fd, "auto_amount") === "on" } : {};
+    const supabase = await createClient();
+    check((await supabase.from("allowances").update({ ...row, ...auto }).eq("id", str(fd, "id"))).error);
+    refresh();
+  });
+}
+
+/** A payout that didn't come: only the next date moves. */
+export async function skipAllowance(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const id = str(fd, "id");
+    const from = date(fd, "next_date", "Next allowance date");
+    const supabase = await createClient();
+    const a = must(await supabase.from("allowances").select("name,schedule_days").eq("id", id).maybeSingle());
+    if (!a) throw new FormError("This schedule is gone. Refresh the page.");
+    const next = nextPayday(from, a.schedule_days);
+    // Only from the date that was on screen, so an old page can't skip a second one.
+    const moved = must(await supabase.from("allowances").update({ next_date: next }).eq("id", id).eq("next_date", from).select("id"));
+    if (!moved?.length) throw new FormError("This payout was already received or skipped. Refresh the page.");
+    refresh();
+    return { text: `${a.name} skipped`, detail: `Next ${formatDate(next, true)}. No balance changed.` };
   });
 }
 

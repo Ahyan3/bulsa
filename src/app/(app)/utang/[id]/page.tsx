@@ -6,18 +6,19 @@ import { dbErrorText, FormError, must } from "@/lib/errors";
 import { getPayLater } from "@/lib/data";
 import { formatPeso } from "@/lib/money";
 import { addDays, formatDate, manilaToday, now } from "@/lib/dates";
-import { Badge, Card, Steps } from "@/components/ui/card";
+import { Badge, CARD, Card, Steps } from "@/components/ui/card";
 import { RelativeDue } from "@/components/due-badge";
 import { BrandLogo } from "@/components/brand-logo";
-import { Input } from "@/components/ui/input";
 import { FormDialog, PageActions } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
 import { PayLaterPage } from "@/components/pay-later-account";
 import { PayForm } from "@/components/pay-form";
 import { SubmitButton } from "@/components/submit-button";
+import { SwipeCard } from "@/components/swipe-card";
+import { DELETE_UTANG_NOTE, RenameUtangForm } from "@/components/utang-forms";
 import { FREQUENCY_LABEL, type Installment, type Purchase, type Utang, type Wallet } from "@/lib/types";
-import { deleteUtang, renameUtang, unpayInstallment } from "../../actions";
+import { deleteUtang, unpayInstallment } from "../../actions";
 
 export const metadata = { title: "Utang" };
 
@@ -107,7 +108,32 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
       <section className="grid gap-2 lg:col-start-1 lg:row-start-3 lg:gap-3 xl:grid-cols-2 xl:items-start">
         <h2 className="font-semibold xl:col-span-2">Installments</h2>
         {items.map((i) => (
-            <Card key={i.id} className="grid gap-2">
+          <SwipeCard
+            key={i.id}
+            name={`${i.seq} of ${items.length}`}
+            className={CARD}
+            end={
+              i.status === "paid"
+                ? [
+                    {
+                      label: "Undo",
+                      icon: "undo",
+                      title: `Undo payment ${i.seq} of ${items.length}?`,
+                      body: (
+                        <ActionForm action={unpayInstallment} success="Payment undone. Balance put back." className="grid gap-4">
+                          <input type="hidden" name="installment_id" value={i.id} />
+                          <p className="text-sm text-muted-foreground tabular">{formatPeso(i.amount_centavos)} goes back to the wallet, and this one is unpaid again.</p>
+                          <SubmitButton pendingText="Undoing…">Undo payment</SubmitButton>
+                        </ActionForm>
+                      ),
+                    },
+                  ]
+                : wallets.length > 0
+                  ? [{ label: "Pay", icon: "pay", title: `Pay ${i.seq} of ${items.length}`, body: <PayForm id={i.id} amount={i.amount_centavos} title={u.title} wallets={wallets} /> }]
+                  : []
+            }
+          >
+            <Card className="grid gap-2">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-medium">
@@ -147,23 +173,20 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
                 </details>
               )}
             </Card>
+          </SwipeCard>
         ))}
       </section>
 
       <PageActions>
       <FormDialog label="Rename" edits>
-        <ActionForm action={renameUtang} success="Renamed" className="flex gap-2">
-          <input type="hidden" name="id" value={u.id} />
-          <Input name="title" defaultValue={u.title} aria-label="Name" required maxLength={100} />
-          <SubmitButton variant="outline">Save</SubmitButton>
-        </ActionForm>
+        <RenameUtangForm id={u.id} title={u.title} />
       </FormDialog>
 
       <FormDialog label="Delete this utang" edits>
         <ActionForm action={deleteUtang} className="grid gap-2">
           <input type="hidden" name="id" value={u.id} />
           <p className="text-sm text-muted-foreground">
-            Removes it and its installments. Wallet balances from past payments stay as they are; undo payments first if you want them back.
+            {DELETE_UTANG_NOTE}
           </p>
           <ConfirmButton confirm="Tap again to delete for good" className="min-h-11 justify-center border border-border text-destructive">Delete utang</ConfirmButton>
         </ActionForm>

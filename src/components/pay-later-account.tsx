@@ -2,6 +2,7 @@ import Link from "next/link";
 import { deleteUtang, removePurchase, saveBills, unpayInstallment } from "@/app/(app)/actions";
 import { ActionForm } from "@/components/action-form";
 import { BrandLogo } from "@/components/brand-logo";
+import { DeleteForm } from "@/components/delete-form";
 import { ConfirmButton } from "@/components/confirm-button";
 import { LoadedAt } from "@/components/connection";
 import { Collapsible } from "@/components/collapsible";
@@ -10,7 +11,8 @@ import { FormDialog, PageActions } from "@/components/modal";
 import { PayForm } from "@/components/pay-form";
 import { PurchaseForm } from "@/components/paid-from";
 import { SubmitButton } from "@/components/submit-button";
-import { Badge, Card, DueBadge } from "@/components/ui/card";
+import { SwipeCard } from "@/components/swipe-card";
+import { Badge, CARD, Card, DueBadge } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { addDays, formatDate, now } from "@/lib/dates";
 import { centavosToInput, formatPeso } from "@/lib/money";
@@ -18,15 +20,46 @@ import { monthEnd, type PayLater } from "@/lib/paylater";
 import type { Installment, Purchase, Wallet } from "@/lib/types";
 import { plural } from "@/lib/utils";
 
+type UnpaidBill = BillRow & { id: string };
 type BillRow = { due_date: string; amount_centavos: number; status: string };
 const byDate = (a: BillRow, b: BillRow) => a.due_date.localeCompare(b.due_date);
+const deleteNote = (name: string) =>
+  `Removes every ${name} bill and purchase. Spending you logged and past payments stay in Activity, and wallet balances stay as they are.`;
 const sum = (rows: BillRow[]) => rows.reduce((s, i) => s + i.amount_centavos, 0);
 
 /** A pay-later lender in the Utang list: what each coming month asks for, like the lender's own app. */
-export function PayLaterCard({ id, name, bills, today }: { id: string; name: string; bills: BillRow[]; today: string }) {
+export function PayLaterCard({ id, name, bills, wallets, today }: { id: string; name: string; bills: UnpaidBill[]; wallets: Wallet[]; today: string }) {
   const unpaid = bills.filter((b) => b.status !== "paid").sort(byDate);
+  const next = unpaid[0];
   return (
-    <Link href={`/utang/${id}`}>
+    <SwipeCard
+      name={name}
+      className={CARD}
+      start={[
+        { label: "Edit", icon: "edit", title: `Edit ${name} bills`, body: <EditBillsForm utangId={id} bills={unpaid} /> },
+        { label: "Delete", icon: "delete", title: `Delete all ${name} bills?`, body: <DeleteForm action={deleteUtang} id={id} button="Delete all bills">{deleteNote(name)}</DeleteForm> },
+      ]}
+      end={
+        next && wallets.length > 0
+          ? [
+              {
+                label: "Pay",
+                icon: "pay",
+                title: `Pay ${name}`,
+                body: (
+                  <div className="grid gap-3">
+                    <p className="text-sm text-muted-foreground tabular">
+                      {formatPeso(next.amount_centavos)}, due {formatDate(next.due_date, true)}
+                    </p>
+                    <PayForm key={next.id} id={next.id} amount={next.amount_centavos} title={name} wallets={wallets} />
+                  </div>
+                ),
+              },
+            ]
+          : []
+      }
+    >
+    <Link href={`/utang/${id}`} className="block max-lg:-outline-offset-2">
       <Card className="grid gap-3 hover:bg-muted/40">
         <div className="flex items-center gap-3">
           <BrandLogo name={name} />
@@ -37,7 +70,7 @@ export function PayLaterCard({ id, name, bills, today }: { id: string; name: str
             </div>
             <div className="flex items-center justify-between gap-3">
               <p className="truncate text-xs text-muted-foreground">{plural(unpaid.length, "monthly bill")}</p>
-              {unpaid[0] && <DueBadge date={unpaid[0].due_date} today={today} />}
+              {next && <DueBadge date={next.due_date} today={today} />}
             </div>
           </div>
         </div>
@@ -52,11 +85,12 @@ export function PayLaterCard({ id, name, bills, today }: { id: string; name: str
         </ul>
       </Card>
     </Link>
+    </SwipeCard>
   );
 }
 
 /** Every unpaid bill in one form, so matching the lender's app is one save. */
-function EditBillsForm({ utangId, bills }: { utangId: string; bills: Installment[] }) {
+function EditBillsForm({ utangId, bills }: { utangId: string; bills: UnpaidBill[] }) {
   return (
     <ActionForm action={saveBills} success="Bills saved" className="grid gap-3">
       <input type="hidden" name="utang_id" value={utangId} />
@@ -213,7 +247,7 @@ export function PayLaterPage({ id, lender, items, purchases, wallets, walletName
           <ActionForm action={deleteUtang} className="grid gap-2">
             <input type="hidden" name="id" value={id} />
             <p className="text-sm text-muted-foreground">
-              Removes every {lender.name} bill and purchase. Spending you logged and past payments stay in Activity, and wallet balances stay as they are.
+              {deleteNote(lender.name)}
             </p>
             <ConfirmButton confirm="Tap again to delete for good" className="min-h-11 justify-center border border-border text-destructive">Delete all bills</ConfirmButton>
           </ActionForm>

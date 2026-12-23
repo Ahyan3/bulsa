@@ -8,7 +8,11 @@ import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
 import { centavosToInput, formatPeso } from "@/lib/money";
 import { addDays, formatDate, manilaToday, now } from "@/lib/dates";
-import { Badge, Card, Progress, Steps } from "@/components/ui/card";
+import { DeleteForm } from "@/components/delete-form";
+import { PayForm } from "@/components/pay-form";
+import { SwipeCard } from "@/components/swipe-card";
+import { DELETE_UTANG_NOTE, RenameUtangForm } from "@/components/utang-forms";
+import { Badge, CARD, Card, Progress, Steps } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { Choices } from "@/components/choices";
 import { Collapsible } from "@/components/collapsible";
@@ -18,7 +22,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { FREQUENCY_LABEL, type CreditLine, type Lender, type Wallet } from "@/lib/types";
 import { PayLaterCard } from "@/components/pay-later-account";
 import { CreditLines } from "@/components/credit-lines";
-import { addDefaultLenders, addLender, createUtang, deleteLender, setLenderLimit } from "../actions";
+import { addDefaultLenders, addLender, createUtang, deleteLender, deleteUtang, setLenderLimit } from "../actions";
 import { availableCredit, lendersOwed } from "@/lib/credit";
 import { getSettings } from "@/lib/data";
 import { utangCap } from "@/lib/budget";
@@ -35,7 +39,7 @@ type Row = {
   status: "active" | "paid_off";
   monthly_bills: boolean;
   lender: { name: string } | null;
-  installments: { amount_centavos: number; status: string; due_date: string }[];
+  installments: { id: string; seq: number; amount_centavos: number; status: string; due_date: string }[];
 };
 
 export default async function UtangPage() {
@@ -45,7 +49,7 @@ export default async function UtangPage() {
     supabase
       .from("utangs")
       .select(
-        "id,lender_id,title,total_payable_centavos,installment_count,frequency,status,monthly_bills,lender:lenders(name),installments(amount_centavos,status,due_date)",
+        "id,lender_id,title,total_payable_centavos,installment_count,frequency,status,monthly_bills,lender:lenders(name),installments(id,seq,amount_centavos,status,due_date)",
       )
       .order("status")
       .order("created_at", { ascending: false }),
@@ -153,14 +157,45 @@ export default async function UtangPage() {
           </Card>
         )}
         {active.map((r) => {
-          if (r.monthly_bills) return <PayLaterCard key={r.id} id={r.id} name={r.lender?.name ?? r.title} bills={r.installments} today={today} />;
+          if (r.monthly_bills) return <PayLaterCard key={r.id} id={r.id} name={r.lender?.name ?? r.title} bills={r.installments} wallets={wallets} today={today} />;
           const paid = r.installments.filter((i) => i.status === "paid").length;
-          const nextDue = r.installments
-            .filter((i) => i.status !== "paid")
-            .map((i) => i.due_date)
-            .sort()[0];
+          const next = r.installments.filter((i) => i.status !== "paid").sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
+          const nextDue = next?.due_date;
           return (
-            <Link key={r.id} href={`/utang/${r.id}`}>
+            <SwipeCard
+              key={r.id}
+              name={r.title}
+              className={CARD}
+              start={[
+                { label: "Edit", icon: "edit", title: "Rename", body: <RenameUtangForm id={r.id} title={r.title} /> },
+                {
+                  label: "Delete",
+                  icon: "delete",
+                  title: `Delete ${r.title}?`,
+                  body: <DeleteForm action={deleteUtang} id={r.id} button="Delete utang">{DELETE_UTANG_NOTE}</DeleteForm>,
+                },
+              ]}
+              end={
+                next && wallets.length > 0
+                  ? [
+                      {
+                        label: "Pay",
+                        icon: "pay",
+                        title: `Pay ${r.title}`,
+                        body: (
+                          <div className="grid gap-3">
+                            <p className="text-sm text-muted-foreground tabular">
+                              {next.seq} of {r.installment_count}, {formatPeso(next.amount_centavos)}, due {formatDate(next.due_date, true)}
+                            </p>
+                            <PayForm key={next.id} id={next.id} amount={next.amount_centavos} title={r.title} wallets={wallets} />
+                          </div>
+                        ),
+                      },
+                    ]
+                  : []
+              }
+            >
+            <Link href={`/utang/${r.id}`} className="block max-lg:-outline-offset-2">
               <Card className="grid gap-2 hover:bg-muted/40">
                 <div className="flex items-center gap-3">
                   <BrandLogo name={r.lender?.name ?? r.title} />
@@ -187,6 +222,7 @@ export default async function UtangPage() {
                 </p>
               </Card>
             </Link>
+            </SwipeCard>
           );
         })}
       </div>
