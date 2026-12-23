@@ -1,12 +1,13 @@
 // Keeps a read-only copy of the main screens, so Bulsa opens without internet.
 // Online, every screen still comes from the network. Copies are only a fallback, and each one is marked
 // data-offline="saved" so the page says when its numbers are from.
-const PAGES = "bulsa-pages-v2";
-const FILES = "bulsa-files-v2";
+// Don't rename these two: a new version of this file has to keep the copies people already have.
+const PAGES = "bulsa-pages";
+const FILES = "bulsa-files";
 const MAIN = ["/", "/wallets", "/utang", "/bills", "/activity", "/allowance", "/profile"];
 const PAGE = /^\/(?:utang(?:\/[\w-]+)?|bills|wallets|activity|allowance|profile)?$/;
 const FRESH_MS = 5 * 60 * 1000;
-const SLOW_MS = 8000;
+const SLOW_MS = 4000;
 
 let epoch = 0; // Goes up when copies are cleared, so a save that is still running can't put them back.
 let saving = null;
@@ -16,11 +17,22 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     (async () => {
-      for (const name of await caches.keys()) if (name.startsWith("bulsa-") && name !== PAGES && name !== FILES) await caches.delete(name);
+      await moveOldCopies().catch(() => {});
       await self.clients.claim();
     })(),
   );
 });
+
+/** Earlier versions kept their copies under numbered names. Newest first, so older ones only fill gaps. */
+async function moveOldCopies() {
+  const old = (await caches.keys()).filter((n) => /^bulsa-(?:pages|files)-v\d+$/.test(n)).sort().reverse();
+  for (const name of old) {
+    const from = await caches.open(name);
+    const to = await caches.open(name.startsWith("bulsa-pages") ? PAGES : FILES);
+    for (const req of await from.keys()) if (!(await to.match(req))) await to.put(req, await from.match(req));
+    await caches.delete(name);
+  }
+}
 
 self.addEventListener("message", (e) => {
   if (e.data?.type === "save") e.waitUntil(save(Boolean(e.data.force)));
@@ -34,7 +46,7 @@ self.addEventListener("fetch", (e) => {
   if (url.pathname.startsWith("/auth/")) return e.waitUntil(clear());
   if (e.request.method !== "GET") return;
   if (e.request.mode === "navigate") {
-    if (PAGE.test(url.pathname) && !url.search) e.respondWith(openPage(e.request, url.pathname));
+    if (PAGE.test(url.pathname) && !url.search) e.respondWith(openPage(e, url.pathname));
   } else if (url.pathname.startsWith("/_next/static/")) {
     e.respondWith(savedFile(url.pathname).then((hit) => hit ?? fetch(e.request)));
   } else if (/\.(?:png|svg|ico)$/.test(url.pathname)) {
@@ -45,16 +57,17 @@ self.addEventListener("fetch", (e) => {
 const savedFile = async (path) => (await caches.open(FILES)).match(path, { ignoreSearch: true });
 const savedPage = async (path) => (await caches.open(PAGES)).match(path);
 
-async function openPage(request, path) {
-  const network = fetch(request);
+async function openPage(e, path) {
+  const mine = epoch;
+  const network = fetch(e.request);
+  // Every screen opened online is saved right then, even if the app is closed a moment later.
+  e.waitUntil(network.then((res) => (res.ok ? keepPage(path, res.clone(), mine, new Set()) : false)).catch(() => {}));
   try {
-    // A phone can show signal while nothing gets through. Don't wait forever when there is a copy.
-    const first = await Promise.race([network, new Promise((r) => setTimeout(r, SLOW_MS))]);
-    if (first && first.status < 500) return first;
     const copy = await savedPage(path);
-    if (!copy) return first ?? (await network);
-    network.catch(() => {});
-    return copy;
+    if (copy && !self.navigator.onLine) return copy;
+    // A phone can show signal while nothing gets through. Don't wait forever when there is a copy.
+    const first = await (copy ? Promise.race([network, new Promise((r) => setTimeout(r, SLOW_MS))]) : network);
+    return first && first.status < 500 ? first : (copy ?? first);
   } catch {
     return (await savedPage(path)) ?? notSaved();
   }
@@ -95,8 +108,8 @@ function save(force) {
 
 async function saveAll(force) {
   if (!force) {
-    const home = await savedPage("/");
-    if (home && Date.now() - Number(home.headers.get("x-saved-at")) < FRESH_MS) return;
+    const saved = await Promise.all(MAIN.map(savedPage));
+    if (saved.every((p) => p && Date.now() - Number(p.headers.get("x-saved-at")) < FRESH_MS)) return;
   }
   const mine = epoch;
   const files = new Set();
@@ -130,6 +143,10 @@ async function savePage(path, mine, files) {
     if (mine === epoch) await clear();
     return false;
   }
+  return keepPage(path, res, mine, files);
+}
+
+async function keepPage(path, res, mine, files) {
   const html = await res.text();
   // The marker comes after a page's data. An error page doesn't have it, so it can't replace a good copy.
   if (!res.ok || !html.includes('data-loaded-at="')) return false;
@@ -137,10 +154,12 @@ async function savePage(path, mine, files) {
   const store = await caches.open(FILES);
   for (const f of used) {
     files.add(f);
-    if (await store.match(f)) continue;
-    const file = await fetch(f);
-    if (file.ok) await store.put(f, file);
-    else if (f.startsWith("/_next/")) return false;
+    // Files under /_next/static never change. Logos and the icon can, so those are checked again.
+    const fixed = f.startsWith("/_next/");
+    if (fixed && (await store.match(f))) continue;
+    const file = await fetch(f).catch(() => null);
+    if (file?.ok) await store.put(f, file);
+    else if (fixed) return false;
   }
   if (mine !== epoch) return false;
   const headers = { "content-type": "text/html; charset=utf-8", "x-saved-at": String(Date.now()) };

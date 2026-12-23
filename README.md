@@ -39,7 +39,7 @@ One set of pages. Below 1024px wide (Tailwind `lg`) it is the phone layout and A
 
 ## Offline and refresh
 
-- `public/sw.js` keeps a read-only copy of the main screens and each utang. Online, every page still comes from the network; the copy is used only when the network fails or takes over 8 seconds. Copies are renewed when the app opens (at most every 5 minutes) and after every change.
+- `public/sw.js` keeps a read-only copy of the main screens and each utang. Online, every page still comes from the network; the copy is used only when the network fails or takes over 4 seconds. Each screen is saved when it opens; all of them are renewed when the app opens (at most every 5 minutes) and after every change. Never rename its two caches: a new `sw.js` must keep the copies people already have.
 - `src/lib/connection.ts` knows if the phone is offline and when the numbers on screen were loaded. `ActionForm` disables itself offline, so nothing can be entered and lost.
 - Every page renders `<LoadedAt>` after its data. A page without it (an error page, say) is never saved. New pages need it, plus an entry in `MAIN` and `PAGE` in `sw.js`.
 - The copies are deleted on sign-out and on the sign-in page.
