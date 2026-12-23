@@ -83,6 +83,7 @@ export function FormDialog({
   edits,
   icon,
   stay,
+  className,
   children,
 }: {
   label: string;
@@ -97,6 +98,8 @@ export function FormDialog({
   icon?: string;
   /** Keep it open after saving, for lists where several rows are edited in one go. */
   stay?: boolean;
+  /** For the button. */
+  className?: string;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -120,6 +123,7 @@ export function FormDialog({
                 primary && "lg:border-primary lg:bg-primary lg:text-primary-foreground lg:hover:bg-primary/90",
               )
             : "flex min-h-9 w-fit items-center text-sm font-medium text-primary hover:underline",
+          className,
         )}
       >
         {variant === "tile" && (

@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { ConfirmButton } from "@/components/confirm-button";
-import { ActivityLine } from "@/components/activity-line";
-import { ACTIVITY_COLUMNS, activityText, type ActivityRow } from "@/lib/activity";
+import { ActivityItem } from "@/components/activity-item";
+import { ACTIVITY_COLUMNS, type ActivityRow } from "@/lib/activity";
 import { must } from "@/lib/errors";
 import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
@@ -10,10 +9,8 @@ import { formatPeso } from "@/lib/money";
 import { addDays, formatDate, manilaToday, now } from "@/lib/dates";
 import { Card } from "@/components/ui/card";
 import { FormDialog, PageActions } from "@/components/modal";
-import { ActionForm } from "@/components/action-form";
 import { CashForm, TransferForm } from "@/components/cash-forms";
 import type { Wallet } from "@/lib/types";
-import { deleteTransaction } from "../actions";
 
 export const metadata = { title: "Activity" };
 
@@ -94,20 +91,9 @@ export default async function ActivityPage() {
       {[...groups].map(([day, items]) => (
         <section key={day} className="grid gap-1">
           <h2 className="px-1 text-xs font-semibold text-muted-foreground">{day === today ? "Today" : day === addDays(today, -1) ? "Yesterday" : formatDate(day, true)}</h2>
-          <Card className="divide-y divide-border p-0">
+          <Card className="divide-y divide-border p-0 max-lg:overflow-hidden">
             {items.map((t) => (
-              <div key={t.id} className="px-4">
-                <ActivityLine t={t} wallets={walletById}>
-                  {t.type !== "payment" && (
-                    <ActionForm action={deleteTransaction} success={t.installment_id ? "Deleted, and taken off your utang." : "Deleted. Balance put back."}>
-                      <input type="hidden" name="id" value={t.id} />
-                      <ConfirmButton confirm="Delete?" aria-label={`Delete ${activityText(t, walletById).label}`} className="-mr-2 min-w-9 justify-center">
-                        ✕
-                      </ConfirmButton>
-                    </ActionForm>
-                  )}
-                </ActivityLine>
-              </div>
+              <ActivityItem key={t.id} t={t} all={walletById} wallets={wallets} today={today} later={later} />
             ))}
           </Card>
         </section>

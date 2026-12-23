@@ -8,6 +8,9 @@ export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
   return <div className={cn("rounded-xl border border-border bg-card p-4 shadow-sm", className)} {...props} />;
 }
 
+/** For the SwipeCard around a Card: its corners cut off the buttons underneath, and the shadow. */
+export const CARD = "rounded-xl shadow-sm";
+
 export function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
   return <h2 className={cn("text-sm font-semibold text-muted-foreground", className)} {...props} />;
 }
