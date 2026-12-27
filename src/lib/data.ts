@@ -1,3 +1,4 @@
+import { ACTIVITY_COLUMNS, type ActivityRow } from "@/lib/activity";
 import type { createClient } from "@/lib/supabase/server";
 import { must } from "@/lib/errors";
 import { utangCap, type BudgetSettings, type Due } from "@/lib/budget";
@@ -97,6 +98,24 @@ export async function getSpending(supabase: Client, from: string): Promise<Spend
         .order("id")
         .range(rows.length, rows.length + PAGE - 1),
     ) as SpendRow[] | null;
+    rows.push(...(page ?? []));
+    if ((page?.length ?? 0) < PAGE) return rows;
+  }
+}
+
+/** Every entry, newest first. A search has to look at all of them. */
+export async function getAllActivity(supabase: Client): Promise<ActivityRow[]> {
+  const rows: ActivityRow[] = [];
+  for (;;) {
+    const page = must(
+      await supabase
+        .from("transactions")
+        .select(ACTIVITY_COLUMNS)
+        .order("occurred_on", { ascending: false })
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(rows.length, rows.length + PAGE - 1),
+    ) as unknown as ActivityRow[] | null;
     rows.push(...(page ?? []));
     if ((page?.length ?? 0) < PAGE) return rows;
   }
