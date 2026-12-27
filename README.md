@@ -25,6 +25,7 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
   - Everyone else: "Add loan" (`add_loan`). The cash can go into a wallet, as income tied by `purchase_id`. In a month that already has a bill, the earlier due date wins.
   - Plans paid every 15 or 30 days stay on their own, one utang each.
 - Activity: spending, income and transfers between wallets, with this month's totals; delete reverses the balance change, and undoes the latest payment on a credit line.
+- Search in Activity (`/activity?q=`, `src/lib/search.ts`): looks through every entry's line, note, lender, wallet, amount and date. Every word has to match. A number means that many pesos, or a whole number in the note or date.
 - Where the money goes (`/activity/spending`, `src/lib/spending.ts`): spending per category for this month and the 5 before it, with the entries in each. A monthly limit per category (`settings.category_limits`, centavos by category name) shows what is left or over, there and in the message after logging spending. Utang and bill payments are shown apart, because a pay-later purchase already counts as spending on the day it was bought.
 - Allowance: schedule by days of month (e.g. 15, 30) with a Received button; savings buffer.
 
