@@ -493,7 +493,7 @@ begin
     assert not has_table_privilege('anon', t.oid, 'select, insert, update, delete, truncate'), t.relname || ': open to anon';
     assert not has_table_privilege('authenticated', t.oid, 'truncate'), t.relname || ': can be truncated';
   end loop;
-  assert not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and ((prosecdef and proname not in ('use_ai_fill', 'delete_account')) or has_function_privilege('anon', oid, 'execute'))), 'function open to anon or skipping RLS';
+  assert not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and ((prosecdef and proname not in ('use_ai_fill', 'delete_account')) or has_function_privilege('anon', oid, 'execute')) and proname not in ('due_reminders', 'take_reminder', 'return_reminder')), 'function open to anon or skipping RLS';
   assert not has_schema_privilege('authenticated', 'private', 'usage') and not has_schema_privilege('anon', 'private', 'usage'), 'private schema is open';
 end $$;
 
@@ -520,6 +520,57 @@ do $$ begin
   assert use_ai_fill() = 'ok', 'a new day starts over';
   assert (select count(*) from private.ai_fills) = 1, 'old counts are removed';
 end $$;
+
+-- Email reminders: only for those who turned them on, once a day, and only with the key.
+begin;
+update auth.users set email = 'a@example.com', email_confirmed_at = now() where id = '11111111-1111-1111-1111-111111111111';
+update auth.users set email = 'b@example.com', email_confirmed_at = now() where id = '55555555-5555-5555-5555-555555555555';
+do $$
+declare k text := (select key from private.reminder_key); me uuid := '11111111-1111-1111-1111-111111111111'; r jsonb; fn text; n int;
+begin
+  assert length(k) = 64 and (select count(*) from private.reminder_key) = 1, 'one key';
+  perform set_config('request.jwt.claim.sub', '', true);
+  set local role anon;
+  assert due_reminders(k) = '[]', 'off at first';
+  foreach fn in array array['due_reminders(''x'')', 'due_reminders(null)', format('take_reminder(''x'', %L)', me), format('return_reminder(''x'', %L)', me)] loop
+    begin
+      execute 'select ' || fn;
+      raise exception 'should not reach %', fn;
+    exception when others then assert sqlerrm = 'wrong key', fn || ': ' || sqlerrm;
+    end;
+  end loop;
+  reset role;
+  update public.settings set email_reminders = true where user_id = me;
+  update public.installments set due_date = manila_today() + 3 where id = (select id from public.installments where user_id = me and status <> 'paid' limit 1);
+  select count(*) into n from public.installments where user_id = me and status <> 'paid' and due_date <= manila_today() + 3;
+  select n + count(*) into n from public.credit_lines where user_id = me and not archived and min_due_centavos > 0 and next_due_date <= manila_today() + 3;
+  set local role anon;
+  r := due_reminders(k);
+  assert jsonb_array_length(r) = 1 and r->0->>'email' = 'a@example.com' and (r->0->>'first')::boolean, 'only who turned it on';
+  assert n > 0 and jsonb_array_length(r->0->'dues') = n, 'what is close';
+  assert take_reminder(k, me) and not take_reminder(k, me), 'once a day';
+  assert due_reminders(k) = '[]', 'not again today';
+  perform return_reminder(k, me);
+  assert (due_reminders(k)->0->>'first')::boolean, 'a failed one can be tried again';
+  reset role;
+  insert into private.reminders_sent (user_id, day) values (me, manila_today() - 1);
+  set local role anon;
+  assert not (due_reminders(k)->0->>'first')::boolean, 'had one before';
+  assert take_reminder(k, me), 'a new day';
+  perform return_reminder(k, me);
+  reset role;
+  assert (select day from private.reminders_sent) = manila_today() - 1, 'back to the day before';
+  update auth.users set email_confirmed_at = null where id = me;
+  assert due_reminders(k) = '[]', 'not to an address nobody confirmed';
+end $$;
+rollback;
+set role authenticated;
+do $$ begin
+  perform due_reminders('x');
+  raise exception 'should not reach';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
 
 -- Delete my account: every row of that person's goes, and nobody else's.
 do $$ begin perform set_config('request.jwt.claim.sub', '', false); end $$;

@@ -833,6 +833,19 @@ export async function saveProfile(_prev: ActionState, fd: FormData): Promise<Act
   });
 }
 
+export async function setEmailReminders(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const on = str(fd, "on") === "yes";
+    const supabase = await createClient();
+    const { data } = await supabase.auth.getClaims();
+    const userId = data?.claims?.sub;
+    if (!userId) throw new FormError("You've been signed out. Sign in again.");
+    check((await supabase.from("settings").upsert({ user_id: userId, email_reminders: on, updated_at: new Date().toISOString() })).error);
+    refresh();
+    return on ? { text: "Email reminders are on", detail: "They come around 9 AM when something is due." } : { text: "Email reminders are off" };
+  });
+}
+
 export async function setPassword(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     const password = String(fd.get("password") ?? "");
