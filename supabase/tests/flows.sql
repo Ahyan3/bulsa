@@ -62,6 +62,21 @@ do $$ begin
   assert (select monthly_salary_centavos from settings) = 2000000, 'salary saved';
 end $$;
 
+-- Spending limits: whole centavos above zero, by category
+do $$ declare bad jsonb;
+begin
+  assert (select category_limits from settings) = '{}', 'no limits at first';
+  update settings set category_limits = '{"Food": 300000, "Load & internet": 50000}';
+  foreach bad in array array['{"Food": 0}', '{"Food": -5}', '{"Food": 1.5}', '{"Food": "300"}', '{"Food": null}', '{"Food": [5]}', '{"Food": 1e12}', '[5]', 'null']::jsonb[] loop
+    begin
+      update settings set category_limits = bad;
+      raise exception 'should not reach %', bad;
+    exception when check_violation then null;
+    end;
+  end loop;
+  assert (select category_limits->'Food' from settings) = '300000', 'limit kept';
+end $$;
+
 -- Expense, income, transfer, then delete reverses them
 select record_cash((select id from wallets where name='GCash'), 'expense', 12550, 'food', 'jollibee') as exp_id \gset
 select transfer_between((select id from wallets where name='GoTyme'), (select id from wallets where name='GCash'), 100000) as tr_id \gset

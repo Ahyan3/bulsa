@@ -70,6 +70,9 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
             </div>
           ))}
         </dl>
+        <Link href="/activity/spending" className="-mb-2 mt-2 flex min-h-11 items-center justify-between gap-3 border-t border-border pt-1 text-sm font-medium text-primary hover:underline">
+          Where the money goes <span aria-hidden>→</span>
+        </Link>
       </Card>
 
       {wallets.length === 0 ? (
