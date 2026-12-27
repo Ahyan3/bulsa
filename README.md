@@ -78,8 +78,10 @@ The pocket b with a coin. `src/components/logo.tsx` draws it in the app, colored
 
 ## Tests
 
+GitHub runs all of these, plus lint and a build, on every pull request and on `main` (`.github/workflows/checks.yml`). It uses a throwaway Postgres and no secrets.
+
 - `npm test`: money, date, budget and error-message helpers, and that every screen is saved for offline use.
-- `android/build.sh` runs the app's link and reminder checks before it builds.
+- `android/test.sh`: the Android app's link and reminder checks. `android/build.sh` runs it before it builds.
 - `PGURL=postgres://... npm run test:db`: applies the migration to a throwaway local Postgres and checks installments, payments, allowance dates, transfers, credit lines, bills and RLS isolation.
 
 ## Rules
