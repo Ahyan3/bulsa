@@ -83,6 +83,7 @@ export function FormDialog({
   edits,
   icon,
   stay,
+  worksOffline,
   className,
   children,
 }: {
@@ -98,13 +99,15 @@ export function FormDialog({
   icon?: string;
   /** Keep it open after saving, for lists where several rows are edited in one go. */
   stay?: boolean;
+  /** Saves nothing to the server, so it can stay open to use offline. */
+  worksOffline?: boolean;
   /** For the button. */
   className?: string;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   // Links open details too, which are fine to read offline. Rows and tiles only hold a form.
-  const blocked = useConnection().offline && variant !== "link";
+  const blocked = useConnection().offline && variant !== "link" && !worksOffline;
   return (
     <>
       <button
