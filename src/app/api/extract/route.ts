@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { cleanExtracted, EXTRACT_FIELDS, toJsonSchema, type ExtractKind } from "@/lib/extract";
 import { manilaToday } from "@/lib/dates";
+import { dbErrorText } from "@/lib/errors";
 
 // Runs on Vercel AI Gateway (auth via the project's OIDC token, or AI_GATEWAY_API_KEY locally).
 const MODEL = process.env.BULSA_EXTRACT_MODEL ?? "anthropic/claude-haiku-5.5";
@@ -20,6 +21,17 @@ export async function POST(request: NextRequest) {
   if (!m) return NextResponse.json({ error: "Send a JPEG, PNG or WebP image" }, { status: 400 });
   const bytes = Buffer.from(m[2], "base64");
   if (bytes.length > MAX_BYTES) return NextResponse.json({ error: "Image too large" }, { status: 413 });
+
+  // Last, so only a screenshot the AI will read is counted. If the count can't be kept, nothing is read.
+  const { data: allowed, error } = await supabase.rpc("use_ai_fill");
+  if (error) {
+    console.error("use_ai_fill failed", error.code, error.message);
+    return NextResponse.json({ error: dbErrorText(error) }, { status: 503 });
+  }
+  if (allowed !== "ok") {
+    const why = allowed === "person" ? "You've filled 20 forms from screenshots today, the most for one day." : "Bulsa has read all the screenshots it can today.";
+    return NextResponse.json({ error: `${why} Type this one in, or try again tomorrow.` }, { status: 429 });
+  }
 
   try {
     const { output } = await generateText({

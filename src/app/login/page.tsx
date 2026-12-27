@@ -7,7 +7,7 @@ import { LoginForm } from "./login-form";
 
 export const metadata = { title: "Sign in" };
 
-type SP = Promise<{ error?: string }>;
+type SP = Promise<{ error?: string; deleted?: string }>;
 
 export default function LoginPage({ searchParams }: { searchParams: SP }) {
   return (
@@ -18,7 +18,7 @@ export default function LoginPage({ searchParams }: { searchParams: SP }) {
 }
 
 async function Login({ searchParams }: { searchParams: SP }) {
-  const { error } = await searchParams;
+  const { error, deleted } = await searchParams;
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 p-6 lg:grid lg:max-w-none lg:grid-cols-2 lg:gap-0 lg:p-0">
       <ClearSaved />
@@ -29,7 +29,7 @@ async function Login({ searchParams }: { searchParams: SP }) {
         <p className="text-sm text-muted-foreground lg:text-xl lg:text-white">Utang and allowance, in one pocket.</p>
       </div>
       <Card className="lg:w-96 lg:place-self-center lg:p-6">
-        <LoginForm linkError={error ? authErrorText(error) : undefined} />
+        <LoginForm linkError={error ? authErrorText(error) : undefined} deleted={deleted === "1"} />
       </Card>
     </main>
   );

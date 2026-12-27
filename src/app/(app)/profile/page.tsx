@@ -13,6 +13,7 @@ import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { YourData } from "@/components/your-data";
+import { DeleteAccount } from "@/components/delete-account";
 import { PasswordForm } from "@/components/password-form";
 import { saveProfile } from "../actions";
 
@@ -169,6 +170,8 @@ export default async function ProfilePage() {
           <SubmitButton variant="outline" pendingText="Signing out…" className="w-full text-destructive">Sign out</SubmitButton>
         </NeedsInternet>
       </form>
+
+      <DeleteAccount email={email} />
       </div>
     </div>
   );

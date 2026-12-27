@@ -797,6 +797,21 @@ export async function setPassword(_prev: ActionState, fd: FormData): Promise<Act
   });
 }
 
+/** Deletes the login and everything in it. Ends on the sign-in page, which also clears the copies on this device. */
+export async function deleteAccount(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const supabase = await createClient();
+    const { data } = await supabase.auth.getClaims();
+    const email = String(data?.claims?.email ?? "");
+    if (!email) throw new FormError("You've been signed out. Sign in again.");
+    if (str(fd, "email").toLowerCase() !== email.toLowerCase()) throw new FormError(`That doesn't match. Type ${email}`);
+    check((await supabase.rpc("delete_account")).error);
+    // The session went with the account. This only clears it from this device.
+    await supabase.auth.signOut({ scope: "local" });
+    redirect("/login?deleted=1");
+  });
+}
+
 export async function setAllowanceAuto(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     const supabase = await createClient();
