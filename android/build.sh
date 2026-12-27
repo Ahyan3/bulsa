@@ -13,10 +13,9 @@ TOOLS="$ANDROID_HOME/build-tools/35.0.0"
 JAR="$ANDROID_HOME/platforms/android-35/android.jar"
 OUT="$(realpath -m "${1:-build/bulsa-$VERSION_NAME.apk}")"
 
-rm -rf build && mkdir -p build/{gen,classes,test,dex} "$(dirname "$OUT")"
+rm -rf build && mkdir -p build/{gen,classes,dex} "$(dirname "$OUT")"
 
-javac -encoding UTF-8 -d build/test src/com/ahyan3/bulsa/{Links,Dues}.java test/LogicTest.java
-java -Dfile.encoding=UTF-8 -cp build/test com.ahyan3.bulsa.LogicTest
+./test.sh
 
 "$TOOLS/aapt2" compile --dir res -o build/res.zip
 "$TOOLS/aapt2" link -I "$JAR" --manifest AndroidManifest.xml --java build/gen -o build/base.apk \
