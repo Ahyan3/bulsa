@@ -27,6 +27,7 @@ import { availableCredit, lendersOwed } from "@/lib/credit";
 import { getActiveBills, getSettings } from "@/lib/data";
 import { billDues, nextBillDate } from "@/lib/bills";
 import { utangCap, type Due } from "@/lib/budget";
+import { lastDueDate, planDebts } from "@/lib/plan";
 import { LoanFinder } from "@/components/loan-finder";
 import { fromLoanRecord, ratesFromLoans, type LoanRecord } from "@/lib/suggest";
 
@@ -93,6 +94,7 @@ export default async function UtangPage() {
     billDues(b, nextBillDate(today, 31, 25)).map((d) => ({ due_date: d.date, amount_centavos: b.amount_centavos })),
   );
   const owed = lendersOwed(active, creditLines);
+  const debtFree = lastDueDate(planDebts(active, creditLines.map((c) => ({ ...c, lender: null }))), today);
   const totalLeft = active.reduce((s, r) => s + left(r), 0) + creditLines.reduce((s, c) => s + c.balance_centavos, 0);
 
   return (
@@ -183,6 +185,20 @@ export default async function UtangPage() {
         )}
       </FormDialog>
       </PageActions>
+
+      {totalLeft > 0 && (
+        <Link href="/utang/plan" className="lg:col-span-2">
+          <Card className="flex items-center justify-between gap-3 hover:bg-muted/40">
+            <span className="min-w-0">
+              <span className="block font-medium">Debt-free plan</span>
+              <span className="block text-xs text-muted-foreground">
+                {debtFree ? `Debt-free by ${formatDate(debtFree, true)}. See how to finish sooner.` : "See what to clear first and how to finish."}
+              </span>
+            </span>
+            <span aria-hidden className="text-muted-foreground">→</span>
+          </Card>
+        </Link>
+      )}
 
       <div className="grid gap-2 empty:hidden lg:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))] lg:gap-4">
         {active.length === 0 && lenders.length > 0 && (

@@ -382,7 +382,7 @@ export default async function Dashboard() {
       </div>
 
       {back.total > 0 && (
-        <Link href="/utang">
+        <Link href={lastDue ? "/utang/plan" : "/utang"}>
           <Card className="grid gap-2 hover:bg-muted/40">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
               <span className="font-medium">Paid back so far</span>
@@ -391,7 +391,7 @@ export default async function Dashboard() {
             <Progress value={(back.paid / back.total) * 100} />
             <p className="text-xs text-muted-foreground">
               {lastDue
-                ? `${back.percent}% of your loans and installments. Last payment ${formatDate(lastDue, true)}.`
+                ? `${back.percent}% of your loans and installments. Last payment ${formatDate(lastDue, true)}. See your debt-free plan.`
                 : "Every loan and installment is paid. Nice."}
             </p>
           </Card>

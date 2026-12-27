@@ -4,7 +4,7 @@
 // Don't rename these two: a new version of this file has to keep the copies people already have.
 const PAGES = "bulsa-pages";
 const FILES = "bulsa-files";
-const MAIN = ["/", "/wallets", "/utang", "/bills", "/activity", "/allowance", "/profile"];
+const MAIN = ["/", "/wallets", "/utang", "/utang/plan", "/bills", "/activity", "/allowance", "/profile"];
 const PAGE = /^\/(?:utang(?:\/[\w-]+)?|bills|wallets|activity|allowance|profile)?$/;
 const FRESH_MS = 5 * 60 * 1000;
 const SLOW_MS = 4000;
