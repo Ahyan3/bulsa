@@ -263,6 +263,17 @@ export async function unpayInstallment(_prev: ActionState, fd: FormData): Promis
   });
 }
 
+export async function setLateFee(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const fee = money(fd, "late_fee", "Late fee");
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("set_late_fee", { p_installment_id: str(fd, "installment_id"), p_fee: fee });
+    check(error);
+    refresh();
+    return { text: fee ? `Late fee of ${formatPeso(fee)} saved` : "Late fee removed", detail: `This due is now ${formatPeso(Number(data))}` };
+  });
+}
+
 /* Allowance & settings ----------------------------------------------- */
 
 function allowanceFields(fd: FormData) {

@@ -13,6 +13,7 @@ import { FormDialog, PageActions } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
 import { LenderPage } from "@/components/lender-account";
+import { LateFeeForm, LateFeeNote } from "@/components/late-fee";
 import { PayForm } from "@/components/pay-form";
 import { SubmitButton } from "@/components/submit-button";
 import { SwipeCard } from "@/components/swipe-card";
@@ -153,6 +154,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
                   {formatPeso(i.amount_centavos)}
                 </p>
               </div>
+              <LateFeeNote due={i} />
               {i.status === "paid" ? (
                 <ActionForm action={unpayInstallment} success="Payment undone. Balance put back.">
                   <input type="hidden" name="installment_id" value={i.id} />
@@ -172,6 +174,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
                   </div>
                 </details>
               )}
+              {i.status !== "paid" && <LateFeeForm due={i} today={today} />}
             </Card>
           </SwipeCard>
         ))}

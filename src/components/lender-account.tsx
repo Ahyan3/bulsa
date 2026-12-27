@@ -8,6 +8,7 @@ import { LoadedAt } from "@/components/connection";
 import { Collapsible } from "@/components/collapsible";
 import { RelativeDue } from "@/components/due-badge";
 import { FormDialog, PageActions } from "@/components/modal";
+import { LateFeeForm, LateFeeNote } from "@/components/late-fee";
 import { PayForm } from "@/components/pay-form";
 import { LoanForm, PurchaseForm } from "@/components/paid-from";
 import { SubmitButton } from "@/components/submit-button";
@@ -193,6 +194,7 @@ export function LenderPage({ id, lender, items, purchases, wallets, walletName, 
                 </div>
                 <p className="font-semibold tabular">{formatPeso(b.amount_centavos)}</p>
               </div>
+              <LateFeeNote due={b} />
               {wallets.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
                   <Link href="/wallets" className="text-primary underline">Add a wallet</Link> to record payments.
@@ -207,6 +209,7 @@ export function LenderPage({ id, lender, items, purchases, wallets, walletName, 
                   </div>
                 </details>
               )}
+              <LateFeeForm due={b} today={today} />
             </Card>
           ))}
         </section>
@@ -250,6 +253,7 @@ export function LenderPage({ id, lender, items, purchases, wallets, walletName, 
                       {formatPeso(b.amount_centavos)}
                       {b.paid_from_wallet_id ? ` from ${walletName.get(b.paid_from_wallet_id) ?? "a hidden wallet"}` : ""}
                     </span>
+                    <LateFeeNote due={b} />
                   </span>
                   <ActionForm action={unpayInstallment} success="Payment undone. Balance put back.">
                     <input type="hidden" name="installment_id" value={b.id} />

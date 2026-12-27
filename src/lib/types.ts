@@ -43,7 +43,9 @@ export type Installment = {
   utang_id: string;
   seq: number;
   due_date: string;
+  /** The whole amount to pay, late fee included. */
   amount_centavos: number;
+  late_fee_centavos?: number;
   paid_at: string | null;
   paid_from_wallet_id: string | null;
   status: "upcoming" | "paid";
