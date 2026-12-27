@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AUTH_ERRORS, authErrorKey, authErrorText, isAuthCode, openAppUrl } from "./auth-errors.ts";
+import { AUTH_ERRORS, authErrorKey, authErrorText, isAuthCode, openAppUrl, sendErrorKey } from "./auth-errors.ts";
 
 test("Supabase errors map to plain ones", () => {
   assert.equal(authErrorKey({ name: "AuthPKCECodeVerifierMissingError", status: 400 }), "other_browser");
@@ -10,6 +10,20 @@ test("Supabase errors map to plain ones", () => {
   assert.equal(authErrorKey({ code: "invalid_credentials", status: 400 }), "bad_login");
   assert.equal(authErrorKey({ status: 429 }), "too_many");
   assert.equal(authErrorKey({}), "unknown");
+});
+
+test("sign-up errors map to plain ones", () => {
+  assert.equal(authErrorKey({ code: "signup_disabled", status: 422 }), "closed");
+  assert.equal(authErrorKey({ code: "user_already_exists", status: 422 }), "has_account");
+  assert.equal(authErrorKey({ code: "weak_password", status: 422 }), "weak_password");
+  assert.equal(authErrorKey({ code: "email_not_confirmed", status: 400 }), "not_confirmed");
+});
+
+test("a failed email is only blamed when one was being sent", () => {
+  assert.equal(sendErrorKey({ name: "AuthRetryableFetchError", status: 500 }), "not_sent");
+  assert.equal(sendErrorKey({ name: "AuthRetryableFetchError", status: 0 }), "offline");
+  assert.equal(sendErrorKey({ code: "otp_disabled", status: 422 }), "no_account");
+  assert.equal(authErrorKey({ code: "unexpected_failure", status: 500 }), "unknown");
 });
 
 test("text from the URL is never shown", () => {
