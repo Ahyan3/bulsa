@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/auth"];
+// /api/reminders checks its own key: Vercel opens it, with nobody signed in.
+const PUBLIC_PATHS = ["/login", "/auth", "/api/reminders"];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });

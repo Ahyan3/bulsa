@@ -15,7 +15,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { YourData } from "@/components/your-data";
 import { DeleteAccount } from "@/components/delete-account";
 import { PasswordForm } from "@/components/password-form";
-import { saveProfile } from "../actions";
+import { saveProfile, setEmailReminders } from "../actions";
 
 export const metadata = { title: "Profile" };
 
@@ -23,15 +23,17 @@ export default async function ProfilePage() {
   const supabase = await createClient();
   const today = manilaToday();
   const month = today.slice(0, 7);
-  const [{ data: claims }, settings, dues, bills, allowRes] = await Promise.all([
+  const [{ data: claims }, settings, dues, bills, allowRes, remindRes] = await Promise.all([
     supabase.auth.getClaims(),
     getSettings(supabase),
     getUpcomingDues(supabase),
     getActiveBills(supabase),
     supabase.from("allowances").select("schedule_days"),
+    supabase.from("settings").select("email_reminders").maybeSingle(),
   ]);
   const email = (claims?.claims?.email as string | undefined) ?? "";
   const name = settings.display_name || email.split("@")[0] || "You";
+  const reminders = Boolean(must(remindRes)?.email_reminders);
   const initials = name.slice(0, 2).toUpperCase();
 
   const salary = settings.monthly_salary_centavos;
@@ -135,6 +137,19 @@ export default async function ProfilePage() {
           <p className="text-xs text-muted-foreground">Set one to sign in on your phone without an email link.</p>
         </div>
         <PasswordForm email={email} />
+      </Card>
+
+      <Card className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-medium">Email reminders{reminders && <span className="text-primary"> · On</span>}</p>
+          <p className="text-xs text-muted-foreground">
+            Around 9 AM: 3 days before something is due, on the day, the day after, then weekly while it is late.
+          </p>
+        </div>
+        <ActionForm action={setEmailReminders}>
+          <input type="hidden" name="on" value={reminders ? "no" : "yes"} />
+          <SubmitButton variant="outline">{reminders ? "Turn off" : "Turn on"}</SubmitButton>
+        </ActionForm>
       </Card>
 
       <Card>
