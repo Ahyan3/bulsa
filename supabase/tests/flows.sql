@@ -103,6 +103,59 @@ do $$ begin
   assert (select (balance_centavos, min_due_centavos, next_due_date) from credit_lines) = (250000::bigint, 0::bigint, '2027-01-31'::date), 'min covered';
 end $$;
 
+-- Late fees: part of what the due asks for, on a plan and on a lender's monthly bills. Rolled back after.
+begin;
+do $$
+declare v_plan uuid; v_due uuid; v_paid uuid; v_gcash uuid := (select id from wallets where name='GCash'); v_bal bigint; v_total bigint;
+  v_lender uuid; v_bills uuid; v_bill uuid; v_purchase uuid;
+begin
+  select id, total_payable_centavos into v_plan, v_total from utangs where title = 'Shoes';
+  select id into v_due from installments where utang_id = v_plan and seq = 1;
+  assert set_late_fee(v_due, 5000) = 110000, 'fee added';
+  assert set_late_fee(v_due, 5000) = 110000, 'saving twice adds once';
+  assert set_late_fee(v_due, 7500) = 112500, 'fee changed';
+  assert (select total_payable_centavos from utangs where id = v_plan) = v_total + 7500, 'plan total';
+  select balance_centavos into v_bal from wallets where id = v_gcash;
+  perform pay_installment(v_due, v_gcash);
+  assert (select balance_centavos from wallets where id = v_gcash) = v_bal - 112500, 'fee is paid too';
+  begin
+    perform set_late_fee(v_due, 0);
+    raise exception 'should not reach';
+  exception when others then assert sqlerrm like 'already paid%', sqlerrm;
+  end;
+  perform unpay_installment(v_due);
+  assert (select balance_centavos from wallets where id = v_gcash) = v_bal, 'undo gives the fee back';
+  assert set_late_fee(v_due, 0) = 105000, 'fee removed';
+  assert (select total_payable_centavos from utangs where id = v_plan) = v_total, 'plan total back';
+  begin
+    perform set_late_fee(v_due, -1);
+    raise exception 'should not reach';
+  exception when others then assert sqlerrm like 'late fee can%', sqlerrm;
+  end;
+
+  insert into lenders (name, kind) values ('Late Lender', 'bnpl') returning id into v_lender;
+  v_bills := add_paylater_purchase(v_lender, 'Fan', 60000, 60000, 2, '2026-11-01', '2026-12-05', false);
+  select id into v_bill from installments where utang_id = v_bills and due_date = '2026-12-05';
+  assert set_late_fee(v_bill, 4000) = 34000, 'monthly bill';
+  assert (select total_payable_centavos from utangs where id = v_bills) = 64000, 'lender total';
+  perform save_monthly_bills(v_bills, jsonb_build_array(jsonb_build_object('id', v_bill, 'was', 34000, 'amount', 3000, 'due_date', '2026-12-05')));
+  assert (select late_fee_centavos from installments where id = v_bill) = 3000, 'fee never more than the bill';
+  perform save_monthly_bills(v_bills, jsonb_build_array(jsonb_build_object('id', v_bill, 'was', 3000, 'amount', 34000, 'due_date', '2026-12-05')));
+  perform set_late_fee(v_bill, 4000);
+  select id into v_purchase from paylater_purchases where utang_id = v_bills;
+  perform remove_paylater_purchase(v_purchase);
+  assert (select array_agg((amount_centavos, late_fee_centavos)::text) from installments where utang_id = v_bills) = array['(5000,4000)'], 'the fee stays owed';
+
+  -- Somebody else can't touch it.
+  perform set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', true);
+  begin
+    perform set_late_fee(v_due, 100);
+    raise exception 'should not reach';
+  exception when others then assert sqlerrm = 'installment not found', sqlerrm;
+  end;
+end $$;
+rollback;
+
 -- Bills. First payment made outside Bulsa: no wallet changes, the next due moves a month.
 insert into bills (name, amount_centavos, due_day, next_due_date, payments_total)
 values ('ADV160', 800000, 19, '2026-12-19', 36), ('Rent', 100000, 31, '2027-01-31', 2);
