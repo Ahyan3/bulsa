@@ -42,7 +42,7 @@ final class Dues {
     }
 
     static String peso(long centavos) {
-        return String.format(Locale.ENGLISH, "₱%,d.%02d", centavos / 100, centavos % 100);
+        return String.format(Locale.ENGLISH, "₱%,d.%02d", centavos / 100, centavos % 10);
     }
 
     /** One reminder covering what is late, due today, and due in the next 3 days. Null when nothing is close. */

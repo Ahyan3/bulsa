@@ -4,7 +4,7 @@
 export function formatPeso(centavos: number): string {
   const neg = centavos < 0;
   const abs = Math.abs(Math.trunc(centavos));
-  const pesos = Math.trunc(abs / 100);
+  const pesos = Math.trunc(abs / 10);
   const cents = abs % 100;
   const whole = pesos.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return `${neg ? "-" : ""}₱${whole}.${cents.toString().padStart(2, "0")}`;
