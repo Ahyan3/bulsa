@@ -31,7 +31,7 @@ begin
   select * into i from public.installments where id = p_installment_id for update;
   if not found then raise exception 'installment not found'; end if;
   if i.status = 'paid' then raise exception 'already paid. Undo the payment first'; end if;
-  v_amount := i.amount_centavos - p_fee;
+  v_amount := i.amount_centavos - i.late_fee_centavos + p_fee;
   if v_amount <= 0 then raise exception 'nothing would be left to pay. Remove this bill with Edit bills instead'; end if;
   update public.installments set amount_centavos = v_amount, late_fee_centavos = p_fee where id = i.id;
   update public.utangs set total_payable_centavos = total_payable_centavos + p_fee - i.late_fee_centavos
