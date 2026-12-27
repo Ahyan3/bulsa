@@ -425,6 +425,56 @@ begin
     assert not has_table_privilege('anon', t.oid, 'select, insert, update, delete, truncate'), t.relname || ': open to anon';
     assert not has_table_privilege('authenticated', t.oid, 'truncate'), t.relname || ': can be truncated';
   end loop;
-  assert not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and (prosecdef or has_function_privilege('anon', oid, 'execute'))), 'function open to anon or skipping RLS';
+  assert not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and ((prosecdef and proname not in ('use_ai_fill', 'delete_account')) or has_function_privilege('anon', oid, 'execute'))), 'function open to anon or skipping RLS';
+  assert not has_schema_privilege('authenticated', 'private', 'usage') and not has_schema_privilege('anon', 'private', 'usage'), 'private schema is open';
+end $$;
+
+-- AI limit: 20 a day each, 200 for everyone, and a new day starts over.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ begin
+  for n in 1..20 loop assert use_ai_fill() = 'ok', 'under the limit'; end loop;
+  assert use_ai_fill() = 'person', 'over the limit';
+  perform set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+  assert use_ai_fill() = 'ok', 'others are not affected';
+  begin
+    delete from private.ai_fills;
+    raise exception 'should not reach';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+do $$ begin
+  assert (select sum(used) from private.ai_fills) = 21, 'refused ones are not counted';
+  insert into private.ai_fills values (gen_random_uuid(), (now() at time zone 'Asia/Manila')::date, 179);
+  assert use_ai_fill() = 'everyone', 'shared limit';
+  update private.ai_fills set day = day - 1;
+  assert use_ai_fill() = 'ok', 'a new day starts over';
+  assert (select count(*) from private.ai_fills) = 1, 'old counts are removed';
+end $$;
+
+-- Delete my account: every row of that person's goes, and nobody else's.
+do $$ begin perform set_config('request.jwt.claim.sub', '', false); end $$;
+set role authenticated;
+do $$ begin
+  perform delete_account();
+  raise exception 'should not reach';
+exception when others then assert sqlerrm = 'sign in first', 'needs a sign-in';
+end $$;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+select delete_account();
+-- A retry after a dropped connection.
+select delete_account();
+reset role;
+do $$
+declare t text; n int;
+begin
+  for t in select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' loop
+    execute format('select count(*) from public.%I where user_id = $1', t) into n using '11111111-1111-1111-1111-111111111111'::uuid;
+    assert n = 0, t || ': left behind';
+  end loop;
+  assert not exists (select 1 from auth.users where id = '11111111-1111-1111-1111-111111111111'), 'login is gone';
+  assert exists (select 1 from auth.users where id = '55555555-5555-5555-5555-555555555555'), 'other logins stay';
+  assert pg_temp.dump('55555555-5555-5555-5555-555555555555') = (select other from copy), 'nobody else lost anything';
 end $$;
 \echo ALL CHECKS PASSED

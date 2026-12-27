@@ -10,8 +10,8 @@ import { sendMagicLink, signInWithPassword, signUp } from "./actions";
 
 type Mode = "sign-in" | "sign-up";
 
-/** `linkError`: why an emailed link failed, when one brought you here. */
-export function LoginForm({ linkError }: { linkError?: string }) {
+/** `linkError`: why an emailed link failed, when one brought you here. `deleted`: right after deleting an account. */
+export function LoginForm({ linkError, deleted }: { linkError?: string; deleted?: boolean }) {
   const [mode, setMode] = useState<Mode>("sign-in");
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
@@ -88,6 +88,11 @@ export function LoginForm({ linkError }: { linkError?: string }) {
       {linkError && !tried && (
         <p role="alert" className="mb-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
           {linkError}
+        </p>
+      )}
+      {deleted && !tried && (
+        <p role="status" className="mb-4 rounded-md bg-muted p-3 text-sm">
+          Your account and everything in it are deleted.
         </p>
       )}
       <ActionForm key="sign-in" action={submit} className="grid gap-4">

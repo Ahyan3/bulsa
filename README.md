@@ -30,11 +30,12 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 - Bank, e-wallet and lender logos, matched by name (`src/lib/brands.ts`, files in `public/brands/`). Unknown names show initials.
 - Paid back so far: how much of all loans and installments is paid, with confetti when one is finished.
 - Light / Dark / Auto theme, saved per device.
-- Fill from screenshot: utang, credit line, spending and wallet forms read a screenshot with AI (Vercel AI Gateway, `anthropic/claude-haiku-5.5`; override with `BULSA_EXTRACT_MODEL`). On Vercel it authenticates with the project's OIDC token; locally set `AI_GATEWAY_API_KEY`.
+- Fill from screenshot: utang, credit line, spending and wallet forms read a screenshot with AI (Vercel AI Gateway, `anthropic/claude-haiku-5.5`; override with `BULSA_EXTRACT_MODEL`). On Vercel it authenticates with the project's OIDC token; locally set `AI_GATEWAY_API_KEY`. At most 20 a day per account and 200 a day for all accounts together, counted in `private.ai_fills` by `use_ai_fill`. To change the limits, change them there and the message in `src/app/api/extract/route.ts`.
 
 - Download my data (Profile): one JSON file with every entry (`/api/export`). A new table goes in `src/lib/export.ts` and `import_data` (let a backup without it through).
 - Import my data (Profile): replaces everything with a downloaded file, never merges. The file is checked first (`readBackup`), the current data is downloaded, then `import_data` deletes and inserts in one transaction, so a failure changes nothing. In another account the rows get new ids. Done in Chrome on phones: the Android app can't save files.
 - Create an account with an email and password on the sign-in page; an emailed link confirms it. Each account sees only its own data.
+- Delete my account (Profile): type your email to confirm. `delete_account` removes the login and every row in one transaction. A new table goes with it when its `user_id` references `auth.users` with `on delete cascade`.
 - Password sign-in: set or change it in Profile. The emailed link still works.
 
 ## Phone and computer
