@@ -7,7 +7,7 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 1. Make `.env.local` with `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
 2. Apply `supabase/migrations/*.sql` to the Supabase project, in name order.
 3. In Supabase Auth > URL Configuration, set Site URL to the deployed URL and add `<url>/auth/callback` (and `http://localhost:3000/auth/callback`) to Redirect URLs.
-4. In Supabase Auth > Sign In / Providers, turn off "Allow new users to sign up" once your own account exists. The app itself only signs in accounts that already exist.
+4. In Supabase Auth > Sign In / Providers, "Allow new users to sign up" decides if "Create an account" works; keep "Confirm email" on. Turn sign-ups off to close Bulsa to new people. The emailed sign-in link only goes to accounts that already exist.
 5. `npm install && npm run dev`.
 
 ## Features
@@ -34,7 +34,8 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 
 - Download my data (Profile): one JSON file with every entry (`/api/export`). A new table goes in `src/lib/export.ts` and `import_data` (let a backup without it through).
 - Import my data (Profile): replaces everything with a downloaded file, never merges. The file is checked first (`readBackup`), the current data is downloaded, then `import_data` deletes and inserts in one transaction, so a failure changes nothing. In another account the rows get new ids. Done in Chrome on phones: the Android app can't save files.
-- Password sign-in: set it in Profile. The emailed link still works.
+- Create an account with an email and password on the sign-in page; an emailed link confirms it. Each account sees only its own data.
+- Password sign-in: set or change it in Profile. The emailed link still works.
 
 ## Phone and computer
 
