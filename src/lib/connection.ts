@@ -75,7 +75,7 @@ export async function clearSaved() {
   if (!("caches" in window)) return;
   const reg = await navigator.serviceWorker?.getRegistration();
   reg?.active?.postMessage({ type: "clear" });
-  await caches.delete("bulsa-pages-v1");
+  for (const name of await caches.keys()) if (name.startsWith("bulsa-pages")) await caches.delete(name);
 }
 
 const never = () => () => {};

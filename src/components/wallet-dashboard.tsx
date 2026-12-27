@@ -8,6 +8,9 @@ import { ActivityLine } from "@/components/activity-line";
 import { BalanceChart, Segments } from "@/components/balance-chart";
 import { BrandLogo } from "@/components/brand-logo";
 import { Choices } from "@/components/choices";
+import { CashForm } from "@/components/cash-forms";
+import { DeleteForm } from "@/components/delete-form";
+import { SwipeCard } from "@/components/swipe-card";
 import { ConfirmButton } from "@/components/confirm-button";
 import { FormDialog, Modal } from "@/components/modal";
 import { BalanceForm, QuickActions } from "@/components/quick-actions";
@@ -18,6 +21,7 @@ import type { ActivityRow } from "@/lib/activity";
 import { addDays, daysBetween, formatDate, manilaDate } from "@/lib/dates";
 import { balanceHistory, moneyMoved, periodsFor, type BalancePoint } from "@/lib/history";
 import { formatPeso } from "@/lib/money";
+import type { PayLater } from "@/lib/paylater";
 import { WALLET_TYPE_LABEL, type Wallet, type WalletType } from "@/lib/types";
 
 export type DashWallet = Wallet & { created_at: string };
@@ -85,13 +89,27 @@ function Trend({ title, wallets, rows, today, since }: { title: string; wallets:
   );
 }
 
+function EditWallet({ wallet: w }: { wallet: Wallet }) {
+  return (
+    <ActionForm action={renameWallet} success="Wallet saved" className="grid gap-3">
+      <input type="hidden" name="id" value={w.id} />
+      <Label>
+        Name
+        <Input name="name" defaultValue={w.name} required maxLength={60} />
+      </Label>
+      <Choices name="type" label="Type" options={WALLET_TYPES} defaultValue={w.type} />
+      <SubmitButton>Save</SubmitButton>
+    </ActionForm>
+  );
+}
+
 /** Everything about one wallet: its trend, what happened in it, and what you can do with it. */
-function WalletSheet({ wallet: w, wallets, all, rows, today, since }: { wallet: DashWallet; wallets: DashWallet[]; all: Map<string, Wallet>; rows: ActivityRow[]; today: string; since: string | null }) {
+function WalletSheet({ wallet: w, wallets, all, rows, today, since, later }: { wallet: DashWallet; wallets: DashWallet[]; all: Map<string, Wallet>; rows: ActivityRow[]; today: string; since: string | null; later: PayLater }) {
   const mine = rows.filter((t) => t.wallet_id === w.id || t.to_wallet_id === w.id);
   return (
     <div className="grid gap-4">
       <Trend title="Balance" wallets={[w]} rows={rows} today={today} since={since} />
-      <QuickActions wallets={wallets} today={today} walletId={w.id} />
+      <QuickActions wallets={wallets} today={today} walletId={w.id} later={later} />
       <BalanceForm wallet={w} label="Correct the balance (₱)" />
       <section>
         <h3 className="text-sm font-semibold">Recent activity</h3>
@@ -106,15 +124,7 @@ function WalletSheet({ wallet: w, wallets, all, rows, today, since }: { wallet: 
         )}
       </section>
       <FormDialog label="Rename, hide or delete" title={w.name} variant="link">
-        <ActionForm action={renameWallet} success="Wallet saved" className="grid gap-3">
-          <input type="hidden" name="id" value={w.id} />
-          <Label>
-            Name
-            <Input name="name" defaultValue={w.name} required maxLength={60} />
-          </Label>
-          <Choices name="type" label="Type" options={WALLET_TYPES} defaultValue={w.type} />
-          <SubmitButton>Save</SubmitButton>
-        </ActionForm>
+        <EditWallet wallet={w} />
         <div className="mt-2 flex flex-wrap gap-x-6">
           <ActionForm action={setWalletArchived} success={`${w.name} hidden`}>
             <input type="hidden" name="id" value={w.id} />
@@ -133,7 +143,7 @@ function WalletSheet({ wallet: w, wallets, all, rows, today, since }: { wallet: 
 }
 
 /** `wallets` are the ones that count, `hidden` only give old activity a name. `since`: activity before it wasn't loaded. */
-export function WalletDashboard({ wallets, hidden, rows, today, since }: { wallets: DashWallet[]; hidden: Wallet[]; rows: ActivityRow[]; today: string; since: string | null }) {
+export function WalletDashboard({ wallets, hidden, rows, today, since, later }: { wallets: DashWallet[]; hidden: Wallet[]; rows: ActivityRow[]; today: string; since: string | null; later: PayLater }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<string | null>(null); // Kept while the dialog closes.
   const [group, setGroup] = useState<"wallet" | "type">("wallet");
@@ -178,7 +188,7 @@ export function WalletDashboard({ wallets, hidden, rows, today, since }: { walle
   return (
     <>
       <Trend title={wallets.length === 1 ? "In your wallet" : `In ${wallets.length} wallets`} wallets={wallets} rows={rows} today={today} since={since} />
-      <QuickActions wallets={wallets} today={today} balances />
+      <QuickActions wallets={wallets} today={today} balances later={later} />
 
       {/* On a computer: beside everything else on the page. */}
       <Card className="grid gap-3 lg:col-start-2 lg:row-span-3 lg:row-start-2">
@@ -220,10 +230,30 @@ export function WalletDashboard({ wallets, hidden, rows, today, since }: { walle
             ))}
           </ul>
         ) : (
-          <ul className="-mx-2">
+          <ul className="-mx-4 lg:-mx-2">
             {wallets.map((w) => (
               <li key={w.id}>
-                <button type="button" aria-haspopup="dialog" onClick={() => show(w.id)} className="press flex min-h-14 w-full items-center gap-3 rounded-lg px-2 text-left hover:bg-muted">
+                <SwipeCard
+                  name={w.name}
+                  start={[
+                    { label: "Edit", icon: "edit", title: `Edit ${w.name}`, body: <EditWallet wallet={w} /> },
+                    {
+                      label: "Delete",
+                      icon: "delete",
+                      title: `Delete ${w.name}?`,
+                      body: (
+                        <DeleteForm action={deleteWallet} id={w.id} success={`${w.name} deleted`} button="Delete wallet">
+                          Its {formatPeso(w.balance_centavos)} leaves your total, and its allowance schedules go too. History stays. To keep it, tap the wallet and hide it instead.
+                        </DeleteForm>
+                      ),
+                    },
+                  ]}
+                  end={[
+                    { label: "Money in", icon: "income", title: "Log income", body: <CashForm wallets={wallets} type="income" today={today} walletId={w.id} /> },
+                    { label: "Spend", icon: "spend", title: "Log spending", body: <CashForm wallets={wallets} type="expense" today={today} walletId={w.id} later={later} /> },
+                  ]}
+                >
+                <button type="button" aria-haspopup="dialog" onClick={() => show(w.id)} className="press flex min-h-14 w-full items-center gap-3 px-4 text-left max-lg:-outline-offset-2 lg:rounded-lg lg:px-2 hover:bg-muted">
                   <span aria-hidden className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: colorOf.get(w.id) }} />
                   <BrandLogo name={w.name} cash={w.type === "cash"} />
                   <span className="min-w-0 flex-1">
@@ -238,6 +268,7 @@ export function WalletDashboard({ wallets, hidden, rows, today, since }: { walle
                     <path d="m9 6 6 6-6 6" />
                   </svg>
                 </button>
+                </SwipeCard>
               </li>
             ))}
           </ul>
@@ -258,7 +289,7 @@ export function WalletDashboard({ wallets, hidden, rows, today, since }: { walle
       </section>
 
       <Modal open={openId != null && current != null} onClose={hide} title={current?.name ?? "Wallet"}>
-        {current && <WalletSheet key={current.id} wallet={current} wallets={wallets} all={all} rows={rows} today={today} since={since} />}
+        {current && <WalletSheet key={current.id} wallet={current} wallets={wallets} all={all} rows={rows} today={today} since={since} later={later} />}
       </Modal>
     </>
   );

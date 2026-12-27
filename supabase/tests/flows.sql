@@ -1,6 +1,6 @@
 -- Run after shim.sql + migrations. Exits non-zero on the first failed check.
 \set ON_ERROR_STOP on
-insert into auth.users values ('11111111-1111-1111-1111-111111111111'), ('22222222-2222-2222-2222-222222222222');
+insert into auth.users values ('11111111-1111-1111-1111-111111111111'), ('22222222-2222-2222-2222-222222222222'), ('55555555-5555-5555-5555-555555555555');
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
@@ -133,6 +133,176 @@ do $$ begin
   assert (select balance_centavos from wallets where name='GCash') = 383334, 'gcash back';
 end $$;
 
+-- Pay-later bills. Two purchases share the monthly bills; the spending has no wallet.
+insert into lenders (name, kind) values ('SPayLater','bnpl');
+select add_paylater_purchase((select id from lenders where name='SPayLater'), 'Case', 68276, 68276, 3, '2026-12-23', '2027-01-15', false) as later_id \gset
+select add_paylater_purchase((select id from lenders where name='SPayLater'), 'Shoes', 20000, 20100, 2, '2026-12-23', '2027-02-15', true, 'Shopping', 'Shoes') = :'later_id' as same_utang;
+create temp view later_bills as select i.* from installments i join utangs u on u.id = i.utang_id where u.monthly_bills;
+do $$ begin
+  assert (select array_agg(amount_centavos order by due_date) from later_bills) = array[22758, 22758+10050, 22760+10050]::bigint[], 'purchases add up';
+  assert (select (total_payable_centavos, installment_count) from utangs where monthly_bills) = (88376::bigint, 3), 'totals follow';
+  assert (select count(*) from transactions where purchase_id is not null and wallet_id is null and amount_centavos = 20000) = 1, 'spending logged once';
+  assert (select balance_centavos from wallets where name='GCash') = 383334, 'no wallet touched by purchase';
+end $$;
+-- Correct a bill to match the app; an old page is refused; dates stay in their month
+select save_monthly_bills(:'later_id', (select jsonb_agg(jsonb_build_object('id', id, 'was', amount_centavos, 'amount', 22800, 'due_date', '2027-01-16')) from later_bills where due_date = '2027-01-15'));
+do $$ begin
+  assert (select amount_centavos from later_bills where due_date = '2027-01-16') = 22800, 'bill edited';
+  assert (select total_payable_centavos from utangs where monthly_bills) = 88418, 'total after edit';
+end $$;
+do $$ begin
+  perform save_monthly_bills((select id from utangs where monthly_bills), (select jsonb_agg(jsonb_build_object('id', id, 'was', 22758, 'amount', 1, 'due_date', due_date)) from later_bills where due_date = '2027-01-16'));
+  raise exception 'should not reach';
+exception when others then
+  assert sqlerrm like 'these bills changed%', 'stale edit: ' || sqlerrm;
+end $$;
+do $$ begin
+  perform save_monthly_bills((select id from utangs where monthly_bills), (select jsonb_agg(jsonb_build_object('id', id, 'was', amount_centavos, 'amount', 1, 'due_date', '2027-06-16')) from later_bills where due_date = '2027-01-16'));
+  raise exception 'should not reach';
+exception when others then
+  assert sqlerrm = 'keep the due date in the same month', 'moved month: ' || sqlerrm;
+end $$;
+do $$ begin
+  perform save_monthly_bills((select id from utangs where monthly_bills), (select jsonb_agg(jsonb_build_object('id', id, 'was', amount_centavos, 'amount', 0, 'due_date', due_date)) from later_bills));
+  raise exception 'should not reach';
+exception when others then
+  assert sqlerrm like 'that would remove every bill%', 'remove all: ' || sqlerrm;
+end $$;
+-- One payment settles the whole month
+select pay_installment((select id from later_bills where due_date = '2027-01-16'), (select id from wallets where name='GCash'));
+do $$ begin
+  assert (select balance_centavos from wallets where name='GCash') = 383334 - 22800, 'bill paid once';
+end $$;
+do $$ begin
+  perform remove_paylater_purchase((select id from paylater_purchases where title = 'Case'));
+  raise exception 'should not reach';
+exception when others then
+  assert sqlerrm like 'part of this is already paid%', 'remove paid: ' || sqlerrm;
+end $$;
+-- A purchase in a month that is already paid starts a new bill for it
+select add_paylater_purchase((select id from lenders where name='SPayLater'), 'Late add', 5000, 5000, 1, '2027-01-02', '2027-01-16') = :'later_id';
+do $$ begin
+  assert (select array_agg(amount_centavos order by status, amount_centavos) from later_bills where due_date = '2027-01-16') = array[22800, 5000]::bigint[], 'paid bill untouched';
+end $$;
+-- With both January bills unpaid again, removing takes the share off once
+select unpay_installment((select id from later_bills where amount_centavos = 22800));
+select remove_paylater_purchase((select id from paylater_purchases where title = 'Late add'));
+select remove_paylater_purchase((select id from paylater_purchases where title = 'Shoes'));
+do $$ begin
+  assert (select array_agg(amount_centavos order by due_date) from later_bills) = array[22800, 22758, 22760]::bigint[], 'shares taken out';
+  assert (select count(*) from transactions where purchase_id is not null) = 0, 'spending gone too';
+  assert (select balance_centavos from wallets where name='GCash') = 383334, 'gcash back after bill undo';
+end $$;
+
+-- Loans on monthly bills. The cash lands in the wallet; the earlier due day wins in a shared month.
+insert into lenders (name, kind) values ('GLoan','cash_loan');
+select add_loan((select id from lenders where name='GLoan'), 'Loan', 700000, 1014300, 9, '2026-12-10', '2027-01-10', null) as loan_id \gset
+select add_loan((select id from lenders where name='GLoan'), 'Top up', 100000, 110000, 2, '2026-12-23', '2027-02-05', (select id from wallets where name='GCash')) = :'loan_id' as same_utang;
+do $$ begin
+  assert (select array_agg((to_char(i.due_date,'MM-DD'), i.amount_centavos)::text order by i.due_date) from installments i join utangs u on u.id=i.utang_id where u.title='GLoan' and i.due_date < '2027-05-01')
+    = array['(01-10,112700)','(02-05,167700)','(03-05,167700)','(04-10,112700)'], 'loans share bills';
+  assert (select balance_centavos from wallets where name='GCash') = 383334 + 100000, 'cash received';
+  assert (select count(*) from transactions where type='income' and category='Loan' and note='GLoan' and purchase_id is not null) = 1, 'loan income logged';
+end $$;
+select remove_paylater_purchase((select id from paylater_purchases where title = 'Top up'));
+do $$ begin
+  assert (select total_payable_centavos from utangs where title='GLoan') = 1014300, 'loan taken out';
+  assert (select balance_centavos from wallets where name='GCash') = 383334, 'cash taken back';
+  assert (select count(*) from transactions where category='Loan') = 0, 'loan income gone';
+end $$;
+
+-- Safer saves. The same request id saves once, and a failed save can be tried again with it.
+select set_config('request.jwt.claim.sub', '55555555-5555-5555-5555-555555555555', false);
+insert into wallets (name, type, balance_centavos) values ('W1','ewallet',1000000), ('W2','bank',0);
+insert into lenders (name, kind) values ('Line','credit_line'), ('SPayLater','bnpl'), ('Short','cash_loan');
+create temp view w as select id, name, balance_centavos b from wallets;
+do $$
+declare
+  r uuid[] := array(select gen_random_uuid() from generate_series(1, 7));
+  w1 uuid := (select id from w where name='W1');
+  w2 uuid := (select id from w where name='W2');
+  line uuid := (select id from lenders where name='Line');
+  spl uuid := (select id from lenders where name='SPayLater');
+  short uuid := (select id from lenders where name='Short');
+  a uuid; first uuid;
+begin
+  first := record_cash(r[1], w1, 'expense', 100, 'Food', null, null);
+  assert record_cash(r[1], w1, 'expense', 100, 'Food', null, null) = first, 'retry returns the first one';
+  perform transfer_between(r[2], w1, w2, 1000, null);
+  perform transfer_between(r[2], w1, w2, 1000, null);
+  assert (select b from w where name='W1') = 998900 and (select b from w where name='W2') = 1000, 'saved once';
+  first := create_utang(r[3], short, 'S', 1000, 1000, 1, '15d', '2026-12-01', '2026-12-15');
+  assert create_utang(r[3], short, 'S', 1000, 1000, 1, '15d', '2026-12-01', '2026-12-15') = first, 'utang once';
+  first := add_loan(r[4], short, 'L', 5000, 6000, 1, '2026-12-01', '2027-01-15', w1);
+  assert add_loan(r[4], short, 'L', 5000, 6000, 1, '2026-12-01', '2027-01-15', w1) = first, 'loan once';
+  assert (select b from w where name='W1') = 1003900, 'loan cash once';
+  perform add_paylater_purchase(r[5], spl, 'P', 300, 300, 1, '2026-12-01', '2027-01-15', true, 'Shopping', null);
+  perform add_paylater_purchase(r[5], spl, 'P', 300, 300, 1, '2026-12-01', '2027-01-15', true, 'Shopping', null);
+  assert (select count(*) from paylater_purchases) = 2 and (select sum(amount_centavos) from installments) = 7300, 'purchase once';
+  begin
+    perform record_cash(r[6], w1, 'expense', 0, null, null, null);
+    raise exception 'should not reach';
+  exception when others then assert sqlerrm = 'amount must be more than 0', sqlerrm;
+  end;
+  assert record_cash(r[6], w1, 'income', 100, null, null, null) is not null, 'id is free after a failure';
+
+  -- Allowance: only the payout that was on screen
+  insert into allowances (wallet_id, amount_centavos, schedule_days, next_date) values (w2, 500, '{15,31}', '2027-01-31') returning id into a;
+  assert receive_allowance(a, '2027-01-31', null) = '2027-02-15', 'received';
+  begin
+    perform receive_allowance(a, '2027-01-31', null);
+    raise exception 'should not reach';
+  exception when others then assert sqlerrm like 'this payout was already%', sqlerrm;
+  end;
+  assert (select b from w where name='W2') = 1500, 'allowance once';
+
+  -- Credit line: extra payments leave the date alone, and undo goes back step by step
+  insert into credit_lines (lender_id, name, balance_centavos, min_due_centavos, due_day, next_due_date) values (line, 'Line', 10000, 2000, 31, '2027-01-31');
+  perform pay_credit_line(r[7], (select id from credit_lines), w1, 2000);
+  perform pay_credit_line(r[7], (select id from credit_lines), w1, 2000);
+  assert (select (balance_centavos, min_due_centavos, next_due_date) from credit_lines) = (8000::bigint, 0::bigint, '2027-02-28'::date), 'minimum paid once';
+end $$;
+select pay_credit_line((select id from credit_lines), (select id from w where name='W1'), 500);
+do $$ begin
+  assert (select (balance_centavos, next_due_date) from credit_lines) = (7500::bigint, '2027-02-28'::date), 'extra payment keeps the date';
+  begin
+    perform delete_transaction((select id from transactions where credit_line_id is not null and amount_centavos = 2000));
+    raise exception 'should not reach';
+  exception when others then assert sqlerrm = 'undo the latest payment first', sqlerrm;
+  end;
+end $$;
+select delete_transaction((select id from transactions where credit_line_id is not null and amount_centavos = 500));
+select delete_transaction((select id from transactions where credit_line_id is not null));
+do $$ begin
+  assert (select (balance_centavos, min_due_centavos, next_due_date) from credit_lines) = (10000::bigint, 2000::bigint, '2027-01-31'::date), 'credit line back';
+  assert (select b from w where name='W1') = 1004000, 'wallet back';
+end $$;
+-- A minimum typed higher than the balance doesn't outlive the balance
+update credit_lines set min_due_centavos = 20000;
+select pay_credit_line((select id from credit_lines), (select id from w where name='W1'), 10000);
+do $$ begin
+  assert (select (balance_centavos, min_due_centavos) from credit_lines) = (0::bigint, 0::bigint), 'nothing owed, nothing due';
+end $$;
+-- A new statement entered after a payment stays when that payment is undone
+update credit_lines set balance_centavos = 3000, min_due_centavos = 700, next_due_date = '2027-03-31';
+select delete_transaction((select id from transactions where credit_line_id is not null));
+do $$ begin
+  assert (select (balance_centavos, min_due_centavos, next_due_date) from credit_lines) = (13000::bigint, 700::bigint, '2027-03-31'::date), 'newer statement stays';
+end $$;
+-- Payments: undone on their own page while it exists, deletable once it is gone
+insert into bills (name, amount_centavos, due_day, next_due_date) values ('Gym', 900, 1, '2027-01-01');
+select pay_bill((select id from bills), '2027-01-01', 900, (select id from w where name='W1'));
+do $$ begin
+  perform delete_transaction((select id from transactions where category = 'bill'));
+  raise exception 'should not reach';
+exception when others then assert sqlerrm like 'undo this payment from its%', sqlerrm;
+end $$;
+delete from bills;
+select delete_transaction((select id from transactions where category = 'bill'));
+do $$ begin
+  assert (select b from w where name='W1') = 1004000, 'orphan payment refunded';
+end $$;
+
 -- RLS: user 2 sees nothing and cannot touch user 1 rows
 select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
 do $$ begin
@@ -141,6 +311,8 @@ do $$ begin
   assert (select count(*) from transactions) = 0, 'rls transactions';
   assert (select count(*) from settings) = 0, 'rls settings';
   assert (select count(*) from bills) = 0, 'rls bills';
+  assert (select count(*) from paylater_purchases) = 0, 'rls purchases';
+  assert (select count(*) from saved_requests) = 0, 'rls requests';
 end $$;
 do $$ begin
   perform pay_installment((select id from installments limit 1), (select id from wallets limit 1));
@@ -161,5 +333,148 @@ end $$;
 reset role;
 do $$ begin
   assert (select balance_centavos from wallets where name='GCash') = 433334 - 50000, 'user1 untouched by user2';
+end $$;
+
+-- Carried over from paylater_before.sql: same money, one utang per pay-later lender.
+do $$
+declare v uuid;
+begin
+  select id into strict v from utangs where user_id = '33333333-3333-3333-3333-333333333333' and lender_id = '33333333-0000-0000-0000-000000000001';
+  assert (select (title, monthly_bills, status, total_payable_centavos, installment_count) from utangs where id = v) = ('SPayLater'::text, true, 'active'::text, 98260::bigint, 4), 'merged utang';
+  assert (select array_agg((to_char(due_date, 'YYYY-MM-DD'), amount_centavos, status)::text order by due_date, status) from installments where utang_id = v)
+    = array['(2027-01-10,10000,paid)','(2027-01-15,22753,upcoming)','(2027-02-15,42753,upcoming)','(2027-03-15,22754,upcoming)'], 'merged bills';
+  assert (select count(*) from transactions t join paylater_purchases p on p.id = t.purchase_id where t.type = 'expense' and p.utang_id = v and p.total_centavos = 30000 and p.months = 2) = 1, 'purchase kept';
+  assert (select count(*) from transactions t join installments i on i.id = t.installment_id where t.type = 'payment' and i.utang_id = v) = 1, 'payment kept';
+  assert (select count(*) from utangs where user_id = '33333333-3333-3333-3333-333333333333' and title = 'TikTokLoan' and monthly_bills) = 1, 'loan lender carried over later';
+end $$;
+
+-- Carried over from loans_before.sql
+do $$
+declare v uuid;
+begin
+  select id into strict v from utangs where lender_id = '44444444-0000-0000-0000-000000000001';
+  assert (select (title, monthly_bills, status, total_payable_centavos, installment_count) from utangs where id = v) = ('BillEase'::text, true, 'active'::text, 582990::bigint, 4), 'loans merged';
+  assert (select array_agg((to_char(due_date, 'YYYY-MM-DD'), amount_centavos, status)::text order by due_date) from installments where utang_id = v)
+    = array['(2026-12-15,190330,paid)','(2027-01-08,194330,upcoming)','(2027-02-08,194330,upcoming)','(2027-03-08,4000,upcoming)'], 'loan bills';
+  assert (select array_agg((title, amount_centavos, total_centavos, months)::text order by title) from paylater_purchases where utang_id = v)
+    = array['(Loan,500000,570990,3)','(Phone,10000,12000,3)'], 'loans kept in the list';
+  assert (select count(*) from transactions t join installments i on i.id = t.installment_id where t.type = 'payment' and i.utang_id = v) = 1, 'loan payment kept';
+  assert (select balance_centavos from wallets where name = 'LoanCash') = 300000 - 190330, 'loan wallet untouched';
+  assert (select (monthly_bills, title, frequency) from utangs where lender_id = '44444444-0000-0000-0000-000000000002') = (false, 'Quick cash'::text, '15d'::text), '15-day plan left alone';
+end $$;
+-- Import: everything out and back in, for the person with the most kinds of entries.
+create function pg_temp.dump(p_user uuid) returns jsonb language plpgsql as $$
+declare t text; r jsonb; o jsonb := '{}';
+begin
+  foreach t in array array['settings','wallets','lenders','utangs','installments','paylater_purchases','credit_lines','bills','allowances','transactions'] loop
+    execute format('select coalesce(jsonb_agg(to_jsonb(q) order by to_jsonb(q)::text), ''[]'') from public.%I q where user_id = $1', t) into r using p_user;
+    o := o || jsonb_build_object(t, r);
+  end loop;
+  return o;
+end $$;
+create temp table copy as select pg_temp.dump('11111111-1111-1111-1111-111111111111') j, pg_temp.dump('55555555-5555-5555-5555-555555555555') other;
+grant select on copy to authenticated;
+do $$ begin
+  assert (select jsonb_array_length(j->'transactions') > 5 and jsonb_array_length(j->'installments') > 5 and jsonb_array_length(j->'bills') > 0 from copy), 'something to import';
+end $$;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+update wallets set balance_centavos = 1;
+insert into wallets (name, type) values ('Added later', 'cash');
+do $$
+declare v_id uuid := gen_random_uuid(); bad jsonb;
+begin
+  perform import_data(v_id, (select j from copy));
+  assert not exists (select 1 from wallets where name = 'Added later'), 'replaced, not merged';
+  insert into wallets (name, type) values ('After import', 'cash');
+  perform import_data(v_id, (select j from copy));
+  assert exists (select 1 from wallets where name = 'After import'), 'a retry does not run twice';
+  delete from wallets where name = 'After import';
+  -- A bad file changes nothing, and neither do ones with a missing table or an unknown column.
+  foreach bad in array array[
+    (select jsonb_set(j, '{transactions,0,amount_centavos}', '-5') from copy),
+    (select j - 'bills' from copy),
+    (select jsonb_set(j, '{wallets,0,colour}', '"red"') from copy),
+    (select j || '{"goals": []}' from copy)
+  ] loop
+    begin
+      perform import_data(gen_random_uuid(), bad);
+      raise exception 'should not reach';
+    exception when others then assert sqlerrm <> 'should not reach', 'bad file refused';
+    end;
+  end loop;
+  -- An older backup without a newer column gets that column's default.
+  perform import_data(gen_random_uuid(), (select jsonb_set(j, '{wallets}', (select jsonb_agg(w - 'archived') from jsonb_array_elements(j->'wallets') w)) from copy));
+  assert not exists (select 1 from wallets where archived is distinct from false), 'default for a missing column';
+  perform import_data(gen_random_uuid(), (select j from copy));
+end $$;
+reset role;
+do $$ begin
+  assert pg_temp.dump('11111111-1111-1111-1111-111111111111') = (select j from copy), 'every row came back the same';
+  assert pg_temp.dump('55555555-5555-5555-5555-555555555555') = (select other from copy), 'nobody else was touched';
+end $$;
+
+-- Every table: row level security on, an owner, four rules, and nothing for people who aren't signed in.
+do $$
+declare t record;
+begin
+  for t in select c.oid, c.relname, c.relrowsecurity from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' loop
+    assert t.relrowsecurity, t.relname || ': row level security is off';
+    assert (select count(*) from pg_policies where schemaname = 'public' and tablename = t.relname) = 4, t.relname || ': needs four policies';
+    assert exists (select 1 from pg_attribute where attrelid = t.oid and attname = 'user_id' and attnotnull), t.relname || ': no user_id';
+    assert not has_table_privilege('anon', t.oid, 'select, insert, update, delete, truncate'), t.relname || ': open to anon';
+    assert not has_table_privilege('authenticated', t.oid, 'truncate'), t.relname || ': can be truncated';
+  end loop;
+  assert not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and ((prosecdef and proname not in ('use_ai_fill', 'delete_account')) or has_function_privilege('anon', oid, 'execute'))), 'function open to anon or skipping RLS';
+  assert not has_schema_privilege('authenticated', 'private', 'usage') and not has_schema_privilege('anon', 'private', 'usage'), 'private schema is open';
+end $$;
+
+-- AI limit: 20 a day each, 200 for everyone, and a new day starts over.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ begin
+  for n in 1..20 loop assert use_ai_fill() = 'ok', 'under the limit'; end loop;
+  assert use_ai_fill() = 'person', 'over the limit';
+  perform set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+  assert use_ai_fill() = 'ok', 'others are not affected';
+  begin
+    delete from private.ai_fills;
+    raise exception 'should not reach';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+do $$ begin
+  assert (select sum(used) from private.ai_fills) = 21, 'refused ones are not counted';
+  insert into private.ai_fills values (gen_random_uuid(), (now() at time zone 'Asia/Manila')::date, 179);
+  assert use_ai_fill() = 'everyone', 'shared limit';
+  update private.ai_fills set day = day - 1;
+  assert use_ai_fill() = 'ok', 'a new day starts over';
+  assert (select count(*) from private.ai_fills) = 1, 'old counts are removed';
+end $$;
+
+-- Delete my account: every row of that person's goes, and nobody else's.
+do $$ begin perform set_config('request.jwt.claim.sub', '', false); end $$;
+set role authenticated;
+do $$ begin
+  perform delete_account();
+  raise exception 'should not reach';
+exception when others then assert sqlerrm = 'sign in first', 'needs a sign-in';
+end $$;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+select delete_account();
+-- A retry after a dropped connection.
+select delete_account();
+reset role;
+do $$
+declare t text; n int;
+begin
+  for t in select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' loop
+    execute format('select count(*) from public.%I where user_id = $1', t) into n using '11111111-1111-1111-1111-111111111111'::uuid;
+    assert n = 0, t || ': left behind';
+  end loop;
+  assert not exists (select 1 from auth.users where id = '11111111-1111-1111-1111-111111111111'), 'login is gone';
+  assert exists (select 1 from auth.users where id = '55555555-5555-5555-5555-555555555555'), 'other logins stay';
+  assert pg_temp.dump('55555555-5555-5555-5555-555555555555') = (select other from copy), 'nobody else lost anything';
 end $$;
 \echo ALL CHECKS PASSED

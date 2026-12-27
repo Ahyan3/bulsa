@@ -1,6 +1,6 @@
 import { payInstallment } from "@/app/(app)/actions";
 import { ActionForm } from "@/components/action-form";
-import { WalletPicker } from "@/components/cash-forms";
+import { WalletPicker } from "@/components/wallet-picker";
 import { SubmitButton } from "@/components/submit-button";
 import { formatPeso } from "@/lib/money";
 import type { Wallet } from "@/lib/types";

@@ -77,6 +77,26 @@ export type PastLoan = {
   first_due_date: string;
 };
 
+/** A loan or purchase inside a lender's monthly bills. The utang holding them only knows totals, never the fee. */
+export type LoanRecord = {
+  amount_centavos: number;
+  total_centavos: number;
+  months: number;
+  bought_on: string;
+  first_due_date: string;
+  utang: { lender_id: string };
+};
+
+export const fromLoanRecord = (r: LoanRecord): PastLoan => ({
+  lender_id: r.utang.lender_id,
+  principal_centavos: r.amount_centavos,
+  total_payable_centavos: r.total_centavos,
+  installment_count: r.months,
+  frequency: "monthly",
+  start_date: r.bought_on,
+  first_due_date: r.first_due_date,
+});
+
 /**
  * What each lender really charged you, from your latest loan there. Loans saved with the same borrowed and
  * total amount are skipped: that means the fee wasn't known, not that it was free.

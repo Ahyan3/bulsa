@@ -84,6 +84,7 @@ export function FormDialog({
   icon,
   stay,
   worksOffline,
+  className,
   children,
 }: {
   label: string;
@@ -100,6 +101,8 @@ export function FormDialog({
   stay?: boolean;
   /** Saves nothing to the server, so it can stay open to use offline. */
   worksOffline?: boolean;
+  /** For the button. */
+  className?: string;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -123,6 +126,7 @@ export function FormDialog({
                 primary && "lg:border-primary lg:bg-primary lg:text-primary-foreground lg:hover:bg-primary/90",
               )
             : "flex min-h-9 w-fit items-center text-sm font-medium text-primary hover:underline",
+          className,
         )}
       >
         {variant === "tile" && (

@@ -3,6 +3,13 @@ export const AUTH_ERRORS = {
   email: "Enter a valid email.",
   no_password: "Enter your password, or tap Email me a link instead.",
   bad_login: "Wrong email or password. If you haven't set a password yet, use the email link.",
+  no_account: "No Bulsa account uses that email. Check the spelling, or create an account below.",
+  has_account: "That email already has a Bulsa account. Go back and sign in.",
+  short_password: "Password: use at least 8 characters.",
+  weak_password: "That password is too easy to guess. Try a longer one.",
+  not_confirmed: "Confirm your email first with the link we sent. For a new one, tap Email me a link instead.",
+  closed: "Bulsa isn't taking new accounts right now.",
+  not_sent: "Couldn't send the email. Try again in a few minutes.",
   expired: "That link has expired or was already used. Ask for a new one below.",
   other_browser: "That link was asked for somewhere else. Ask for a new one here, then open it in this same browser or app.",
   too_many: "Too many tries. Wait a few minutes, then try again.",
@@ -22,6 +29,17 @@ export function authErrorKey(error: { code?: string | null; name?: string; statu
   switch (error.code) {
     case "invalid_credentials":
       return "bad_login";
+    case "email_not_confirmed":
+      return "not_confirmed";
+    case "otp_disabled":
+      return "no_account";
+    case "signup_disabled":
+      return "closed";
+    case "user_already_exists":
+    case "email_exists":
+      return "has_account";
+    case "weak_password":
+      return "weak_password";
     case "otp_expired":
     case "flow_state_expired":
     case "flow_state_not_found":
@@ -40,6 +58,14 @@ export function authErrorKey(error: { code?: string | null; name?: string; statu
   if (error.name === "AuthRetryableFetchError") return "offline";
   if (error.status === 429) return "too_many";
   return "unknown";
+}
+
+/**
+ * Same, for a request that sends an email. There, a 500 means Supabase was reached but its email sender failed.
+ * supabase-js reports it like a lost connection, which has status 0.
+ */
+export function sendErrorKey(error: Parameters<typeof authErrorKey>[0]): AuthErrorKey {
+  return error.status === 500 ? "not_sent" : authErrorKey(error);
 }
 
 /** One-time codes are UUID-like. Anything else is not passed on. */

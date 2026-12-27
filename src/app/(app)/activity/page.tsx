@@ -1,36 +1,39 @@
+import Form from "next/form";
 import Link from "next/link";
-import { ConfirmButton } from "@/components/confirm-button";
-import { ActivityLine } from "@/components/activity-line";
-import { ACTIVITY_COLUMNS, activityText, type ActivityRow } from "@/lib/activity";
+import { ActivityItem } from "@/components/activity-item";
+import { ACTIVITY_COLUMNS, type ActivityRow } from "@/lib/activity";
 import { must } from "@/lib/errors";
-import { LoadedAt } from "@/components/connection";
+import { LoadedAt, NeedsInternet } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
+import { getPayLater } from "@/lib/data";
 import { formatPeso } from "@/lib/money";
 import { addDays, formatDate, manilaToday, now } from "@/lib/dates";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FormDialog, PageActions } from "@/components/modal";
-import { ActionForm } from "@/components/action-form";
 import { CashForm, TransferForm } from "@/components/cash-forms";
 import type { Wallet } from "@/lib/types";
-import { deleteTransaction } from "../actions";
 
 export const metadata = { title: "Activity" };
 
 const PAGE = 100;
+const MOST = 1000; // Supabase returns at most this many rows.
 
-export default async function ActivityPage() {
+export default async function ActivityPage({ searchParams }: { searchParams: Promise<{ show?: string | string[] }> }) {
+  const show = Math.min(Math.max(Math.floor(Number((await searchParams).show)) || PAGE, PAGE), MOST);
   const supabase = await createClient();
   const today = manilaToday();
   const monthStart = `${today.slice(0, 7)}-01`;
-  const [txRes, walletRes, monthRes] = await Promise.all([
+  const [txRes, walletRes, monthRes, later] = await Promise.all([
     supabase
       .from("transactions")
       .select(ACTIVITY_COLUMNS)
       .order("occurred_on", { ascending: false })
       .order("created_at", { ascending: false })
-      .limit(PAGE),
+      .limit(show),
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").order("created_at"),
     supabase.from("transactions").select("type,amount_centavos,category").gte("occurred_on", monthStart).in("type", ["expense", "income", "payment"]),
+    getPayLater(supabase, today),
   ]);
   const txs = (must(txRes) ?? []) as unknown as ActivityRow[];
   const allWallets = (must(walletRes) ?? []) as Wallet[];
@@ -74,7 +77,7 @@ export default async function ActivityPage() {
       ) : (
         <PageActions>
           <FormDialog label="Log spending" primary>
-            <CashForm wallets={wallets} type="expense" today={today} />
+            <CashForm wallets={wallets} type="expense" today={today} later={later} />
           </FormDialog>
           <FormDialog label="Log income">
             <CashForm wallets={wallets} type="income" today={today} />
@@ -92,25 +95,28 @@ export default async function ActivityPage() {
       {[...groups].map(([day, items]) => (
         <section key={day} className="grid gap-1">
           <h2 className="px-1 text-xs font-semibold text-muted-foreground">{day === today ? "Today" : day === addDays(today, -1) ? "Yesterday" : formatDate(day, true)}</h2>
-          <Card className="divide-y divide-border p-0">
+          <Card className="divide-y divide-border p-0 max-lg:overflow-hidden">
             {items.map((t) => (
-              <div key={t.id} className="px-4">
-                <ActivityLine t={t} wallets={walletById}>
-                  {t.type !== "payment" && (
-                    <ActionForm action={deleteTransaction} success="Deleted. Balance put back.">
-                      <input type="hidden" name="id" value={t.id} />
-                      <ConfirmButton confirm="Delete?" aria-label={`Delete ${activityText(t, walletById).label}`} className="-mr-2 min-w-9 justify-center">
-                        ✕
-                      </ConfirmButton>
-                    </ActionForm>
-                  )}
-                </ActivityLine>
-              </div>
+              <ActivityItem key={t.id} t={t} all={walletById} wallets={wallets} today={today} later={later} />
             ))}
           </Card>
         </section>
       ))}
-      {txs.length === PAGE && <p className="text-center text-xs text-muted-foreground">Showing the latest {PAGE}.</p>}
+      {txs.length === show && (
+        <div className="grid justify-items-center gap-2 text-center text-xs text-muted-foreground">
+          <p>Showing the latest {show}.</p>
+          {show < MOST ? (
+            <Form action="/activity" scroll={false}>
+              <input type="hidden" name="show" value={show + PAGE} />
+              <NeedsInternet>
+                <Button type="submit" variant="outline">Show older</Button>
+              </NeedsInternet>
+            </Form>
+          ) : (
+            <p>Older ones are in your copy: <Link href="/profile" className="text-primary underline">Profile</Link>, then Download my data.</p>
+          )}
+        </div>
+      )}
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ import { FormDialog } from "@/components/modal";
 import { SubmitButton } from "@/components/submit-button";
 import { Input, Label } from "@/components/ui/input";
 import { centavosToInput } from "@/lib/money";
+import type { PayLater } from "@/lib/paylater";
 import type { Wallet } from "@/lib/types";
 
 const ICON = {
@@ -15,12 +16,12 @@ const ICON = {
   balance: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
 };
 
-/** The things done most, one tap away. `walletId`: start from this wallet. */
-export function QuickActions({ wallets, today, walletId, balances }: { wallets: Wallet[]; today: string; walletId?: string; balances?: boolean }) {
+/** The things done most, one tap away. `walletId`: start from this wallet. `later`: pay-later apps that spending can go on. */
+export function QuickActions({ wallets, today, walletId, balances, later }: { wallets: Wallet[]; today: string; walletId?: string; balances?: boolean; later?: PayLater }) {
   return (
     <div className="grid auto-cols-fr grid-flow-col gap-2">
       <FormDialog variant="tile" label="Spend" title="Log spending" icon={ICON.spend}>
-        <CashForm wallets={wallets} type="expense" today={today} walletId={walletId} />
+        <CashForm wallets={wallets} type="expense" today={today} walletId={walletId} later={later} />
       </FormDialog>
       <FormDialog variant="tile" label="Money in" title="Log income" icon={ICON.income}>
         <CashForm wallets={wallets} type="income" today={today} walletId={walletId} />

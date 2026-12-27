@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { termsFor } from "./loan-terms.ts";
-import { impliedRate, ratesFromLoans, repayOnBalance, suggestLoans, type PastLoan, type SuggestLender } from "./suggest.ts";
+import { fromLoanRecord, impliedRate, ratesFromLoans, repayOnBalance, suggestLoans, type PastLoan, type SuggestLender } from "./suggest.ts";
 import { DEFAULT_LENDERS } from "./types.ts";
 
 const loan = (lender_id: string, principal: number, total: number, count: number, start = "2026-11-19"): PastLoan => ({
@@ -88,4 +88,11 @@ test("bills make months heavier but don't count toward the utang cap", () => {
   assert.deepEqual(run(200000).peak, { month: "2027-02", total: 1050000 });
   assert.equal(run(200000).overCap, null);
   assert.deepEqual(run(199999).overCap, { month: "2027-01", total: 200000 });
+});
+
+test("the fee of a loan inside monthly bills comes from the loan's own record", () => {
+  const record = (amount: number, total: number, months: number, on: string) =>
+    fromLoanRecord({ amount_centavos: amount, total_centavos: total, months, bought_on: on, first_due_date: "2027-01-27", utang: { lender_id: "tiktok" } });
+  const rate = ratesFromLoans([record(550000, 708400, 6, "2026-12-27"), record(140000, 140000, 1, "2026-12-23")]).get("tiktok");
+  assert.ok(Math.abs(repayOnBalance(550000, rate!.monthly, 6) - 708400) <= 1);
 });

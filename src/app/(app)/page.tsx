@@ -14,6 +14,8 @@ import { receiveAllowance } from "./actions";
 import { BillPayForm } from "@/components/bill-pay-form";
 import { PayForm } from "@/components/pay-form";
 import type { Allowance, CreditLine, Wallet } from "@/lib/types";
+import { ActivityLine } from "@/components/activity-line";
+import { MonthPager } from "@/components/month-pager";
 import { MonthDues } from "@/components/month-dues";
 import { QuickActions } from "@/components/quick-actions";
 import { SafeCard, type SafeLine } from "@/components/safe-card";
@@ -21,7 +23,9 @@ import { RelativeDue } from "@/components/due-badge";
 import { ThemeQuickSwitch } from "@/components/theme-toggle";
 import { getActiveBills, getSettings, payoutsPerMonth } from "@/lib/data";
 import { billDues, billRepeat, billsInMonth, nextBillDate } from "@/lib/bills";
-import { duesByMonth, groupByMonth, suggestedAllowance, utangCap } from "@/lib/budget";
+import { ACTIVITY_COLUMNS, type ActivityRow } from "@/lib/activity";
+import { duesByMonth, groupByMonth, monthLabel, suggestedAllowance, utangCap } from "@/lib/budget";
+import { payLaterOptions } from "@/lib/paylater";
 import { availableCredit, paidBack, type LenderCredit } from "@/lib/credit";
 
 type DueRow = {
@@ -29,7 +33,7 @@ type DueRow = {
   due_date: string;
   amount_centavos: number;
   seq: number;
-  utang: { id: string; title: string; installment_count: number; lender: { name: string } | null } | null;
+  utang: { id: string; title: string; installment_count: number; monthly_bills: boolean; lender: { name: string } | null } | null;
 };
 
 function DueLines({ title, lender, detail, amount, date, today }: { title: string; lender: string; detail: string; amount: number; date: string; today: string }) {
@@ -53,24 +57,35 @@ function DueLines({ title, lender, detail, amount, date, today }: { title: strin
 export default async function Dashboard() {
   const supabase = await createClient();
   const today = manilaToday();
+  const monthStart = `${today.slice(0, 7)}-01`;
 
-  const [walletsRes, unpaidRes, allowRes, settings, creditRes, lenderRes, utangRes, bills] = await Promise.all([
-    supabase.from("wallets").select("id,name,type,balance_centavos,archived").eq("archived", false).order("created_at"),
+  const [walletsRes, unpaidRes, allowRes, settings, creditRes, lenderRes, utangRes, bills, paidRes] = await Promise.all([
+    supabase.from("wallets").select("id,name,type,balance_centavos,archived").order("created_at"),
     supabase
       .from("installments")
-      .select("id,due_date,amount_centavos,seq,utang:utangs(id,title,installment_count,lender:lenders(name))")
+      .select("id,due_date,amount_centavos,seq,utang:utangs(id,title,installment_count,monthly_bills,lender:lenders(name))")
       .eq("status", "upcoming")
       .order("due_date"),
     supabase.from("allowances").select("id,wallet_id,name,amount_centavos,schedule_days,next_date,auto_amount").order("next_date"),
     getSettings(supabase),
     supabase.from("credit_lines").select("*, lender:lenders(name)").eq("archived", false),
     supabase.from("lenders").select("id,name,kind,credit_limit_centavos"),
-    supabase.from("utangs").select("lender_id,installments(amount_centavos,status)"),
+    supabase.from("utangs").select("lender_id,installments(amount_centavos,status,due_date)"),
     getActiveBills(supabase),
+    // What was paid in the 3 months before this one.
+    supabase
+      .from("transactions")
+      .select(ACTIVITY_COLUMNS)
+      .eq("type", "payment")
+      .gte("occurred_on", nextBillDate(monthStart, 1, -3))
+      .lt("occurred_on", monthStart)
+      .order("occurred_on", { ascending: false }),
   ]);
   const creditLines = (must(creditRes) ?? []) as (CreditLine & { lender: { name: string } | null })[];
 
-  const wallets = (must(walletsRes) ?? []) as Wallet[];
+  const allWallets = (must(walletsRes) ?? []) as Wallet[];
+  const wallets = allWallets.filter((w) => !w.archived);
+  const walletById = new Map(allWallets.map((w) => [w.id, w]));
   const unpaid = (must(unpaidRes) ?? []) as unknown as DueRow[];
   const allowances = (must(allowRes) ?? []) as (Allowance & { auto_amount: boolean })[];
   const buffer = settings.savings_buffer_centavos;
@@ -112,23 +127,27 @@ export default async function Dashboard() {
   const firstDate = allDues[0]?.date;
   const payNext = allDues.filter((d) => d.date < today || d.date === firstDate).slice(0, 3);
 
+  // Swiping Pay next: months already paid on one side, months still to pay on the other.
+  const paidMonths = groupByMonth(((must(paidRes) ?? []) as unknown as ActivityRow[]).map((t) => ({ date: t.occurred_on, amount: t.amount_centavos, t })));
+  const lastShown = payNext.at(-1)?.date.slice(0, 7) ?? "";
+  const alsoDue = allDues.filter((d) => d.date.slice(0, 7) <= lastShown && !payNext.includes(d));
+
   const month = today.slice(0, 7);
   const cap = utangCap(settings);
-  const monthDues = duesByMonth([
+  const dues = [
     ...unpaid,
     ...creditLines.filter((c) => c.min_due_centavos > 0).map((c) => ({ due_date: c.next_due_date, amount_centavos: c.min_due_centavos })),
-  ]).get(month) ?? 0;
+  ];
+  const monthDues = duesByMonth(dues).get(month) ?? 0;
   // Same amount "Received" will add: auto allowances follow the salary, not the last saved amount.
   const { perPayout } = suggestedAllowance(settings, monthDues + billsInMonth(bills, month), payoutsPerMonth(allowances));
   const nextAmount =
     nextAllowance?.auto_amount && settings.monthly_salary_centavos > 0 ? perPayout : (nextAllowance?.amount_centavos ?? 0);
-  const utangs = (must(utangRes) ?? []) as { lender_id: string; installments: { amount_centavos: number; status: string }[] }[];
+  const utangs = (must(utangRes) ?? []) as { lender_id: string; installments: { amount_centavos: number; status: string; due_date: string }[] }[];
   const back = paidBack(utangs);
-  const credit = availableCredit(
-    (must(lenderRes) ?? []) as LenderCredit[],
-    utangs,
-    creditLines,
-  );
+  const lenders = (must(lenderRes) ?? []) as LenderCredit[];
+  const credit = availableCredit(lenders, utangs, creditLines);
+  const later = payLaterOptions({ lenders, utangs, lines: creditLines, dues, bills, salary: settings.monthly_salary_centavos, cap, today });
 
   const hasUtang = unpaid.length > 0 || creditLines.length > 0;
   const steps = [
@@ -147,7 +166,7 @@ export default async function Dashboard() {
           <DueLines
             title={i.utang?.title ?? "Utang"}
             lender={i.utang?.lender?.name ?? i.utang?.title ?? "Utang"}
-            detail={`${i.seq}/${i.utang?.installment_count} · ${i.utang?.lender?.name ?? ""}`}
+            detail={i.utang?.monthly_bills ? "Monthly bill" : `${i.seq}/${i.utang?.installment_count} · ${i.utang?.lender?.name ?? ""}`}
             amount={i.amount_centavos}
             date={i.due_date}
             today={today}
@@ -229,15 +248,50 @@ export default async function Dashboard() {
       )}
 
       {payNext.length > 0 && (
-        <section className="grid gap-2">
-          <h2 className="font-semibold">Pay next</h2>
-          <div className="grid gap-2 lg:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))] lg:items-start">{payNext.map((d) => dueCard(d, true))}</div>
-        </section>
+        <MonthPager
+          home="now"
+          pages={[
+            ...paidMonths.map((m) => ({
+              key: `paid-${m.month}`,
+              title: `Paid in ${monthLabel(m.month)}`,
+              total: formatPeso(m.total),
+              content: (
+                <Card className="divide-y divide-border py-0">
+                  {m.dues.map(({ t }) => (
+                    <ActivityLine key={t.id} t={t} wallets={walletById} date={formatDate(t.occurred_on)} />
+                  ))}
+                </Card>
+              ),
+            })),
+            {
+              key: "now",
+              title: "Pay next",
+              content: (
+                <div className="grid gap-2 lg:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))] lg:items-start">
+                  {payNext.map((d) => dueCard(d, true))}
+                  {alsoDue.length > 0 && (
+                    <a href="#dues-by-month" className="flex min-h-9 items-center px-1 text-sm text-muted-foreground tabular lg:col-span-full">
+                      {plural(alsoDue.length, "more payment")} in {monthLabel(lastShown)}, {formatPeso(alsoDue.reduce((s, d) => s + d.amount, 0))}
+                    </a>
+                  )}
+                </div>
+              ),
+            },
+            ...dueMonths
+              .filter((m) => m.month > lastShown)
+              .map((m) => ({
+                key: m.month,
+                title: `Due in ${monthLabel(m.month)}`,
+                total: formatPeso(m.total),
+                content: <div className="grid gap-2 lg:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))] lg:items-start">{m.dues.map((d) => dueCard(d, false))}</div>,
+              })),
+          ]}
+        />
       )}
 
-      {wallets.length > 0 && <QuickActions wallets={wallets} today={today} />}
+      {wallets.length > 0 && <QuickActions wallets={wallets} today={today} later={later} />}
 
-      <section className="grid gap-2">
+      <section id="dues-by-month" className="grid scroll-mt-4 gap-2">
         <div className="flex items-baseline justify-between">
           <h2 className="font-semibold">Dues by month</h2>
           <Link href="/utang" className="-my-2 py-2 text-sm font-medium text-primary">All utang</Link>
@@ -299,6 +353,7 @@ export default async function Dashboard() {
             </div>
             <ActionForm action={receiveAllowance} success={`${nextAllowance.name} added to your wallet`}>
               <input type="hidden" name="id" value={nextAllowance.id} />
+              <input type="hidden" name="next_date" value={nextAllowance.next_date} />
               <SubmitButton variant="outline" pendingText="Adding…">Received</SubmitButton>
             </ActionForm>
           </Card>

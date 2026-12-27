@@ -4,20 +4,25 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 
 ## Setup
 
-1. Copy `.env.example` to `.env.local` and fill in the Supabase URL and publishable key.
+1. Make `.env.local` with `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
 2. Apply `supabase/migrations/*.sql` to the Supabase project, in name order.
 3. In Supabase Auth > URL Configuration, set Site URL to the deployed URL and add `<url>/auth/callback` (and `http://localhost:3000/auth/callback`) to Redirect URLs.
-4. `npm install && npm run dev`.
+4. In Supabase Auth > Sign In / Providers, "Allow new users to sign up" decides if "Create an account" works; keep "Confirm email" on. Turn sign-ups off to close Bulsa to new people. The emailed sign-in link only goes to accounts that already exist.
+5. `npm install && npm run dev`.
 
 ## Features
 
 - Home: safe to spend until next allowance with a per-day amount and a tap-through breakdown, what to pay next, quick actions, and dues by month against the salary and utang cap.
 - Utang: loans and BNPL with generated installments (monthly, 15 or 30 days); mark paid from a wallet, undo, rename, delete.
-- Find the best loan (+ on Utang): ranks your lenders by fee for an amount, time to pay and purpose. It uses, in order, the total you copied from the app (kept on the device), your own past loan there, then published rates in `src/lib/loan-terms.ts` (checked by hand, with sources and a date). Fees it can't know are marked, not guessed. Each option shows the heaviest month after borrowing, utang and bills together.
-- Bills: subscriptions, rent, a motorcycle: monthly, every 3 months or yearly, with or without an end. Pay from a wallet or "Not from a wallet", change the amount per payment, undo the latest. Bills count in safe to spend, next dues, the auto allowance and the app's reminders, never in utang or the utang cap.
+- Find the best loan (+ on Utang): ranks your lenders by fee for an amount, time to pay and purpose. It uses, in order, the total you copied from the app (kept on the device), your own latest loan there (from `paylater_purchases`: the merged monthly utang has no fee), then published rates in `src/lib/loan-terms.ts` (checked by hand, with sources and a date). Fees it can't know are marked, not guessed. Each option shows the heaviest month after borrowing, utang and bills together.
+- Bills: subscriptions, rent, a motorcycle: monthly, every 3 months or any 1 to 12 months, with or without an end. Pay from a wallet or "Not from a wallet", change the amount per payment, undo the latest. Bills count in safe to spend, next dues, the auto allowance and the app's reminders, never in utang or the utang cap.
 - Credit lines (GCredit, Maya Credit): limit, balance, minimum due; pay from a wallet; update from a new statement.
 - Wallets: GoTyme, MariBank, GCash, RCBC, Cash or your own; set balances, rename, hide, delete. The dashboard shows the total and its trend, money in and out, the split by wallet or type, and a sheet per wallet. Trends are worked out backwards from logged activity (`src/lib/history.ts`); a balance typed in by hand isn't activity, so it counts as if it was always there.
-- Activity: spending, income and transfers between wallets, with this month's totals; delete reverses the balance change.
+- Every lender has one bill a month (`src/components/lender-account.tsx`, `src/lib/paylater.ts`). One utang per lender (`monthly_bills`) holds them, one installment per month. "Edit bills" corrects the amounts to match the app. What was bought or borrowed is in `paylater_purchases`; each one adds its share to the months it is paid over and can be taken out again while those months are unpaid.
+  - SPayLater and TikTok PayLater: "Add purchase", or Paid from when logging spending (`add_paylater_purchase`). The spending has no wallet and is tied to the purchase by `purchase_id`, so no balance moves until a bill is paid.
+  - Everyone else: "Add loan" (`add_loan`). The cash can go into a wallet, as income tied by `purchase_id`. In a month that already has a bill, the earlier due date wins.
+  - Plans paid every 15 or 30 days stay on their own, one utang each.
+- Activity: spending, income and transfers between wallets, with this month's totals; delete reverses the balance change, and undoes the latest payment on a credit line.
 - Allowance: schedule by days of month (e.g. 15, 30) with a Received button; savings buffer.
 
 - Profile: name, monthly salary, utang cap % and savings %. The cap warns before new utang goes over it, and "Auto" allowances get salary − this month's dues and bills − savings, split per payout.
@@ -26,9 +31,13 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 - Bank, e-wallet and lender logos, matched by name (`src/lib/brands.ts`, files in `public/brands/`). Unknown names show initials.
 - Paid back so far: how much of all loans and installments is paid, with confetti when one is finished.
 - Light / Dark / Auto theme, saved per device.
-- Fill from screenshot: utang, credit line, spending and wallet forms read a screenshot with AI (Vercel AI Gateway, `anthropic/claude-haiku-5.5`; override with `BULSA_EXTRACT_MODEL`). On Vercel it authenticates with the project's OIDC token; locally set `AI_GATEWAY_API_KEY`.
+- Fill from screenshot: utang, credit line, spending and wallet forms read a screenshot with AI (Vercel AI Gateway, `anthropic/claude-haiku-5.5`; override with `BULSA_EXTRACT_MODEL`). On Vercel it authenticates with the project's OIDC token; locally set `AI_GATEWAY_API_KEY`. At most 20 a day per account and 200 a day for all accounts together, counted in `private.ai_fills` by `use_ai_fill`. To change the limits, change them there and the message in `src/app/api/extract/route.ts`.
 
-- Password sign-in: set it in Profile. The emailed link still works.
+- Download my data (Profile): one JSON file with every entry (`/api/export`). A new table goes in `src/lib/export.ts` and `import_data` (let a backup without it through).
+- Import my data (Profile): replaces everything with a downloaded file, never merges. The file is checked first (`readBackup`), the current data is downloaded, then `import_data` deletes and inserts in one transaction, so a failure changes nothing. In another account the rows get new ids. Done in Chrome on phones: the Android app can't save files.
+- Create an account with an email and password on the sign-in page; an emailed link confirms it. Each account sees only its own data.
+- Delete my account (Profile): type your email to confirm. `delete_account` removes the login and every row in one transaction. A new table goes with it when its `user_id` references `auth.users` with `on delete cascade`.
+- Password sign-in: set or change it in Profile. The emailed link still works.
 
 ## Phone and computer
 
@@ -37,24 +46,34 @@ One set of pages. Below 1024px wide (Tailwind `lg`) it is the phone layout and A
 - Column wrappers are `contents lg:grid`: on phones their children sit in the page's own grid, in source order.
 - A page's main buttons go in `<PageActions>`: rows on phones, top right on a computer.
 
+## Swiping (phone layout)
+
+- `SwipeCard` (`src/components/swipe-card.tsx`): right shows Edit and Delete, left shows one more thing: past payments (bills), Pay (utang, credit lines), Money in and Spend (wallets), Repeat (activity), Skip (allowance). Each button opens a dialog, so a swipe alone changes nothing. Tab and screen readers reach the buttons without swiping, and tapping a card opens its details.
+- `MonthPager`: Home's Pay next moves between months, with arrows that do the same. Past months show what was paid.
+- `useSwipe` (`src/lib/swipe.ts`) leaves up-and-down drags to the browser and ignores drags that start at the screen's edge, where the phone's back gesture is.
+
 ## Offline and refresh
 
-- `public/sw.js` keeps a read-only copy of the main screens and each utang. Online, every page still comes from the network; the copy is used only when the network fails or takes over 8 seconds. Copies are renewed when the app opens (at most every 5 minutes) and after every change.
+- `public/sw.js` keeps a read-only copy of the main screens and each utang. Online, every page still comes from the network; the copy is used only when the network fails or takes over 4 seconds. Each screen is saved when it opens; all of them are renewed when the app opens (at most every 5 minutes) and after every change. Never rename its two caches: a new `sw.js` must keep the copies people already have.
 - `src/lib/connection.ts` knows if the phone is offline and when the numbers on screen were loaded. `ActionForm` disables itself offline, so nothing can be entered and lost.
 - Every page renders `<LoadedAt>` after its data. A page without it (an error page, say) is never saved. New pages need it, plus an entry in `MAIN` and `PAGE` in `sw.js`.
 - The loan finder works offline from the saved copy, because it saves nothing to the server (`worksOffline` on `FormDialog`).
 - The copies are deleted on sign-out and on the sign-in page.
-- Pull down at the top of a page to load new numbers.
+- Pull down at the top of a page to load new numbers. They also reload by themselves when Bulsa is reopened after 5 minutes or on another day.
 
 ## Android app (`android/`)
 
 A small native app that opens the live site full screen. Tapping the emailed link opens a browser page whose "Open Bulsa" button finishes sign-in in the app; "Paste sign-in link" (or sharing the link to Bulsa) also works. It adds screenshot upload, an offline page for when nothing is saved yet, a back button that closes dialogs first, and a 9 AM Manila reminder for dues that are late or due within 3 days. Reminders use the list from the last time the app was open.
 
-Build with `android/build.sh` (JDK 17+, Android SDK platform 35 and build-tools 35.0.0). It uses no Gradle and no libraries. Raise `VERSION_CODE` for each release and sign with the same keystore, which is kept outside this repo; a different key means uninstalling first.
+Build with `android/build.sh` (JDK 17+, Android SDK platform 35 and build-tools 35.0.0). It uses no Gradle and no libraries. Raise `VERSION_CODE` for each release and sign with the same keystore, which is kept outside this repo; a different key means uninstalling first. Keep a second copy of the keystore and its password: Android has no way to replace them.
+
+## Logo
+
+The pocket b with a coin. `src/components/logo.tsx` draws it in the app, colored by the theme. The icon files are in `public/`, `src/app/favicon.ico`, `src/app/opengraph-image.png` and `android/res/drawable/`. Gold (`--coin`) is only for the coin.
 
 ## Tests
 
-- `npm test`: money, date, budget and error-message helpers.
+- `npm test`: money, date, budget and error-message helpers, and that every screen is saved for offline use.
 - `android/build.sh` runs the app's link and reminder checks before it builds.
 - `PGURL=postgres://... npm run test:db`: applies the migration to a throwaway local Postgres and checks installments, payments, allowance dates, transfers, credit lines, bills and RLS isolation.
 
@@ -62,5 +81,7 @@ Build with `android/build.sh` (JDK 17+, Android SDK platform 35 and build-tools 
 
 - Money is integer centavos (`bigint`), shown as ₱1,234.50.
 - Due dates are `date`, computed in Asia/Manila.
-- Every table has `user_id` + RLS. Only the publishable key is used; never the service role key.
+- Every table has `user_id` + RLS, and nothing is granted to people who aren't signed in. `npm run test:db` fails if a new table misses this. Only the publishable key is used; never the service role key.
+- A retry never saves twice: `ActionForm` sends a `request_id`, kept while the same values are sent again after a failure. New functions that add something take `p_request_id` (`start_request` in `20261224000000_safer_saves.sql`); plain inserts use it as the row's id.
+- Forms that move a date send the one that was on screen, and nothing changes if it has moved since.
 - Paying, undoing and receiving allowance run as Postgres functions (`security invoker`) so balance and history update together.

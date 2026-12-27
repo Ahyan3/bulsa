@@ -5,6 +5,7 @@ type DbError = { message: string; code?: string | null };
 
 const OFFLINE = "Couldn't reach the server. Check your connection and try again.";
 const SIGNED_OUT = "You've been signed out. Sign in again.";
+const OLD_DATABASE = "Bulsa's database is missing its newest update. Run the newest setup script in Supabase, then try again.";
 const GENERIC = "That didn't work. Check what you entered and try again.";
 
 /** Turns a Supabase database error into something worth reading. */
@@ -14,6 +15,7 @@ export function dbErrorText(error: DbError): string {
   if (code === "P0001") return `${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}.`;
   if (code === "23505") return "You already have one with that name.";
   if (code === "23514" || code === "22003") return "One of the values is too long or too big.";
+  if (["PGRST202", "PGRST204", "PGRST205", "42703", "42883", "42P01"].includes(code)) return OLD_DATABASE;
   if (code === "42501" || code.startsWith("PGRST3")) return SIGNED_OUT;
   if (/fetch failed|network|timeout/i.test(error.message)) return OFFLINE;
   return GENERIC;
