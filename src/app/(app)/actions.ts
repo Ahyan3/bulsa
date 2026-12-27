@@ -5,14 +5,15 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { dbErrorText, FormError, must, passwordErrorText } from "@/lib/errors";
 import { formatPeso, parsePeso } from "@/lib/money";
-import { DEFAULT_LENDERS, type Frequency, type ToastMessage } from "@/lib/types";
+import { DEFAULT_LENDERS, EXPENSE_CATEGORIES, type Frequency, type ToastMessage } from "@/lib/types";
 import { WALLET_CHOICES } from "@/lib/brands";
-import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
+import { getActiveBills, getCategoryLimits, getSettings, getSpending, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
 import { monthLabel, monthsOverCap, suggestedAllowance, utangCap } from "@/lib/budget";
 import { billDueDay, billsInMonth } from "@/lib/bills";
 import { planInstallments } from "@/lib/schedule";
 import { isPayLater, LATER_PREFIX } from "@/lib/paylater";
 import { formatDate, manilaToday, nextPayday } from "@/lib/dates";
+import { limitState, spendByMonth, type Limits } from "@/lib/spending";
 import { plural } from "@/lib/utils";
 
 export type ActionState = { error?: string; ok?: number; toast?: ToastMessage } | undefined;
@@ -365,6 +366,40 @@ export async function setBuffer(_prev: ActionState, fd: FormData): Promise<Actio
 
 /* Spending, income, transfers ---------------------------------------- */
 
+/** How a category is doing against its limit, to show after logging spending. Undefined: no limit, or not this month. */
+async function limitText(supabase: Supabase, category: string, on: string): Promise<string | undefined> {
+  const month = manilaToday().slice(0, 7);
+  if (!on.startsWith(month)) return;
+  try {
+    const limit = (await getCategoryLimits(supabase))[category];
+    if (!limit) return;
+    const spent = spendByMonth(await getSpending(supabase, `${month}-01`), {}, month).find((m) => m.month === month)?.categories.find((c) => c.name === category)?.total ?? 0;
+    return limitState(spent, limit) === "over"
+      ? `${category}: ${formatPeso(spent - limit)} over your ${formatPeso(limit)} limit this month.`
+      : `${category}: ${formatPeso(limit - spent)} left of ${formatPeso(limit)} this month.`;
+  } catch {
+    // The spending is saved. Not knowing this must not look like it failed.
+  }
+}
+
+/** Monthly limits per category. A blank one has no limit. */
+export async function setCategoryLimits(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const limits: Limits = {};
+    EXPENSE_CATEGORIES.forEach((c, n) => {
+      if (!str(fd, `limit-${n}`)) return;
+      const limit = money(fd, `limit-${n}`, c.name);
+      if (limit > 0) limits[c.name] = limit;
+    });
+    const supabase = await createClient();
+    const { data } = await supabase.auth.getClaims();
+    const userId = data?.claims?.sub;
+    if (!userId) throw new FormError("You've been signed out. Sign in again.");
+    check((await supabase.from("settings").upsert({ user_id: userId, category_limits: limits, updated_at: new Date().toISOString() })).error);
+    refresh();
+  });
+}
+
 /** A purchase on SPayLater or TikTok PayLater: its share is added to each monthly bill. No wallet changes until a bill is paid. */
 async function payLater(supabase: Supabase, fd: FormData, lenderId: string, amount: number, on: string, log = true): Promise<ToastMessage> {
   const lender = must(await supabase.from("lenders").select("id,name").eq("id", lenderId).maybeSingle());
@@ -392,10 +427,9 @@ async function payLater(supabase: Supabase, fd: FormData, lenderId: string, amou
   });
   check(error);
   refresh();
-  return {
-    text: `${formatPeso(amount)} on ${lender.name}`,
-    detail: count === 1 ? `Added to your ${monthLabel(firstDue.slice(0, 7))} bill.` : `Added to ${count} monthly bills, from ${monthLabel(firstDue.slice(0, 7))}.`,
-  };
+  const added = count === 1 ? `Added to your ${monthLabel(firstDue.slice(0, 7))} bill.` : `Added to ${count} monthly bills, from ${monthLabel(firstDue.slice(0, 7))}.`;
+  const limit = log ? await limitText(supabase, category, on) : undefined;
+  return { text: `${formatPeso(amount)} on ${lender.name}`, detail: limit ? `${added} ${limit}` : added };
 }
 
 export async function addPurchase(_prev: ActionState, fd: FormData): Promise<ActionState> {
@@ -504,6 +538,8 @@ export async function recordCash(_prev: ActionState, fd: FormData): Promise<Acti
       ).error,
     );
     refresh();
+    const detail = type === "expense" ? await limitText(supabase, str(fd, "category"), on || manilaToday()) : undefined;
+    if (detail) return { text: "Spending logged", detail };
   });
 }
 

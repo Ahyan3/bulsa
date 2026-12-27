@@ -3,6 +3,7 @@ import { must } from "@/lib/errors";
 import { utangCap, type BudgetSettings, type Due } from "@/lib/budget";
 import type { LenderCredit } from "@/lib/credit";
 import { payLaterOptions, type PayLater } from "@/lib/paylater";
+import { readLimits, type Limits, type SpendRow } from "@/lib/spending";
 import type { Bill } from "@/lib/types";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
@@ -79,4 +80,29 @@ export async function getPayLater(supabase: Client, today: string, lenderId?: st
     today,
     lenderId,
   });
+}
+
+const PAGE = 1000; // Supabase returns at most this many rows at a time.
+
+/** Spending and payments from `from` on. Read in pages, because a total with rows missing would be wrong. */
+export async function getSpending(supabase: Client, from: string): Promise<SpendRow[]> {
+  const rows: SpendRow[] = [];
+  for (;;) {
+    const page = must(
+      await supabase
+        .from("transactions")
+        .select("id,type,category,amount_centavos,occurred_on,note")
+        .in("type", ["expense", "payment"])
+        .gte("occurred_on", from)
+        .order("id")
+        .range(rows.length, rows.length + PAGE - 1),
+    ) as SpendRow[] | null;
+    rows.push(...(page ?? []));
+    if ((page?.length ?? 0) < PAGE) return rows;
+  }
+}
+
+/** Monthly spending limits by category name. */
+export async function getCategoryLimits(supabase: Client): Promise<Limits> {
+  return readLimits(must(await supabase.from("settings").select("category_limits").maybeSingle())?.category_limits);
 }
