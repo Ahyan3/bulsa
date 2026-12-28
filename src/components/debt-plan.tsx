@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
-import { monthLabel } from "@/lib/budget";
+import { monthLabel, salaryIn, type PayChange } from "@/lib/budget";
 import { useToday } from "@/lib/connection";
 import { formatDate } from "@/lib/dates";
 import { formatPeso, parsePeso } from "@/lib/money";
@@ -45,11 +45,12 @@ function sooner(from: string | null | undefined, to: string | null | undefined) 
   return n > 0 ? `${plural(n, "month")} sooner` : null;
 }
 
-export function DebtPlan({ debts, bills, salary, today: serverToday }: {
+export function DebtPlan({ debts, bills, salary: salaryNow, payChange, today: serverToday }: {
   debts: PlanDebt[];
   /** Unpaid bills by month. */
   bills: Record<string, number>;
   salary: number;
+  payChange: PayChange | null;
   today: string;
 }) {
   const today = useToday(serverToday);
@@ -75,6 +76,7 @@ export function DebtPlan({ debts, bills, salary, today: serverToday }: {
   // This month can already be partly paid, so it isn't compared with a whole salary.
   const withBills = plan.months.filter((m) => m.month > today.slice(0, 7)).map((m) => ({ month: m.month, total: m.paid + (bills[m.month] ?? 0) }));
   const heaviest = withBills.reduce<(typeof withBills)[number] | null>((a, m) => (a && a.total >= m.total ? a : m), null);
+  const salary = heaviest ? salaryIn(heaviest.month, salaryNow, payChange) : salaryNow;
   const toLiveOn = heaviest ? salary - heaviest.total : 0;
 
   return (

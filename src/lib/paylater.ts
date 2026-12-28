@@ -1,7 +1,7 @@
 import { billDues, nextBillDate } from "./bills.ts";
 import { availableCredit, type LenderCredit } from "./credit.ts";
 import { addDays } from "./dates.ts";
-import { duesByMonth, type Due } from "./budget.ts";
+import { duesByMonth, type Due, type PayChange } from "./budget.ts";
 import type { Bill } from "./types.ts";
 
 // Paying with SPayLater or TikTok PayLater. It's credit: no wallet goes down until a bill is paid.
@@ -36,6 +36,7 @@ export type PayLater = {
   /** What is already due per month, bills included, like "Dues by month" on Home. */
   months: Record<string, number>;
   salary: number;
+  payChange: PayChange | null;
   /** The most utang to have due in a month. 0: no salary set. */
   cap: number;
 };
@@ -44,13 +45,14 @@ type LaterUtang = { lender_id: string; installments: { amount_centavos: number; 
 type Line = { lender_id: string; limit_centavos: number; balance_centavos: number };
 
 /** The pay-later lenders, or just `lenderId`, which can be any lender. `dues` are unpaid installments and credit line minimums. Bills are added for as long as the longest plan runs. */
-export function payLaterOptions({ lenders, utangs, lines, dues, bills, salary, cap, today, lenderId }: {
+export function payLaterOptions({ lenders, utangs, lines, dues, bills, salary, payChange, cap, today, lenderId }: {
   lenders: LenderCredit[];
   utangs: LaterUtang[];
   lines: Line[];
   dues: Due[];
   bills: Bill[];
   salary: number;
+  payChange: PayChange | null;
   cap: number;
   today: string;
   lenderId?: string;
@@ -67,6 +69,7 @@ export function payLaterOptions({ lenders, utangs, lines, dues, bills, salary, c
     }),
     months: Object.fromEntries(duesByMonth([...dues, ...billed])),
     salary,
+    payChange,
     cap,
   };
 }

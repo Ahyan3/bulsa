@@ -27,7 +27,7 @@ test("a lender with nothing owed yet is first due a month later", () => {
 
 test("any one lender can be asked for", () => {
   const lenders = ["GLoan", "SPayLater"].map((name) => ({ id: name, name, kind: "cash_loan", credit_limit_centavos: null }));
-  const p = payLaterOptions({ lenders, utangs: [], lines: [], dues: [], bills: [], salary: 0, cap: 0, today: "2026-12-23", lenderId: "GLoan" });
+  const p = payLaterOptions({ lenders, utangs: [], lines: [], dues: [], bills: [], salary: 0, payChange: null, cap: 0, today: "2026-12-23", lenderId: "GLoan" });
   assert.deepEqual(p.lenders, [{ id: "GLoan", name: "GLoan", available: null, dueDay: null, bills: {} }]);
 });
 
@@ -40,6 +40,7 @@ test("credit left, due day and month totals", () => {
     dues: [{ due_date: "2027-02-12", amount_centavos: 12700 }],
     bills: [{ id: "m", name: "ADV160", amount_centavos: 800000, interval_months: 1, due_day: 19, next_due_date: "2027-01-19", payments_total: 3, payments_made: 1 }],
     salary: 1600000,
+    payChange: null,
     cap: 480000,
     today: "2026-12-23",
   });

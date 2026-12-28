@@ -25,6 +25,7 @@ import { getActiveBills, getSettings, payoutsPerMonth } from "@/lib/data";
 import { billDues, billRepeat, billsInMonth, nextBillDate } from "@/lib/bills";
 import { ACTIVITY_COLUMNS, type ActivityRow } from "@/lib/activity";
 import { duesByMonth, groupByMonth, monthLabel, suggestedAllowance, utangCap } from "@/lib/budget";
+import { amountOn, expectedPay } from "@/lib/ahead";
 import { projectMonths } from "@/lib/projection";
 import { PickedMonthProvider } from "@/components/picked-month";
 import { payLaterOptions } from "@/lib/paylater";
@@ -68,7 +69,7 @@ export default async function Dashboard() {
       .select("id,due_date,amount_centavos,seq,utang:utangs(id,title,installment_count,monthly_bills,lender:lenders(name))")
       .eq("status", "upcoming")
       .order("due_date"),
-    supabase.from("allowances").select("id,wallet_id,name,amount_centavos,schedule_days,next_date,auto_amount").order("next_date"),
+    supabase.from("allowances").select("id,wallet_id,name,amount_centavos,schedule_days,next_date,auto_amount,next_amount_centavos,next_amount_from").order("next_date"),
     getSettings(supabase),
     supabase.from("credit_lines").select("*, lender:lenders(name)").eq("archived", false),
     supabase.from("lenders").select("id,name,kind,credit_limit_centavos"),
@@ -144,15 +145,17 @@ export default async function Dashboard() {
   // Same amount "Received" will add: auto allowances follow the salary, not the last saved amount.
   const { perPayout } = suggestedAllowance(settings, monthDues + billsInMonth(bills, month), payoutsPerMonth(allowances));
   const nextAmount =
-    nextAllowance?.auto_amount && settings.monthly_salary_centavos > 0 ? perPayout : (nextAllowance?.amount_centavos ?? 0);
+    nextAllowance?.auto_amount && settings.monthly_salary_centavos > 0 ? perPayout : nextAllowance ? amountOn(nextAllowance, nextAllowance.next_date) : 0;
   const utangs = (must(utangRes) ?? []) as { lender_id: string; installments: { amount_centavos: number; status: string; due_date: string }[] }[];
   const back = paidBack(utangs);
   const lenders = (must(lenderRes) ?? []) as LenderCredit[];
   const credit = availableCredit(lenders, utangs, creditLines);
-  const later = payLaterOptions({ lenders, utangs, lines: creditLines, dues, bills, salary: settings.monthly_salary_centavos, cap, today });
+  const later = payLaterOptions({ lenders, utangs, lines: creditLines, dues, bills, salary: settings.monthly_salary_centavos, payChange: settings.pay_change, cap, today });
 
   // What would be left at the end of each month in Dues by month. Tapping a bar shows it on the safe-to-spend card.
-  const projections = projectMonths({ balance: totalBalance, buffer, salary: settings.monthly_salary_centavos, allowances, dueMonths, today });
+  const pay = { salary: settings.monthly_salary_centavos, change: settings.pay_change, allowances };
+  const pays = expectedPay(pay, `${dueMonths.at(-1)?.month ?? month}-31`, today);
+  const projections = projectMonths({ balance: totalBalance, buffer, ...pay, dueMonths, today });
 
   const hasUtang = unpaid.length > 0 || creditLines.length > 0;
   const steps = [
@@ -259,6 +262,8 @@ export default async function Dashboard() {
           today={today}
           hasPay={settings.monthly_salary_centavos > 0 || allowances.length > 0}
           creditLines={creditLines.some((c) => c.min_due_centavos > 0)}
+          pays={pays}
+          dues={allDues.map(({ date, amount }) => ({ date, amount }))}
         />
       )}
 
@@ -316,6 +321,7 @@ export default async function Dashboard() {
         ) : (
           <MonthDues
             salary={settings.monthly_salary_centavos}
+            payChange={settings.pay_change}
             cap={cap}
             capPercent={settings.utang_cap_percent}
             months={dueMonths.map((m) => ({

@@ -7,7 +7,7 @@ import { Choices } from "@/components/choices";
 import { SubmitButton } from "@/components/submit-button";
 import { Input, Label } from "@/components/ui/input";
 import { WalletPicker } from "@/components/wallet-picker";
-import { monthLabel } from "@/lib/budget";
+import { monthLabel, salaryIn } from "@/lib/budget";
 import { formatPeso, parsePeso } from "@/lib/money";
 import { firstLaterDue, LATER_PREFIX, type PayLater, type PayLaterLender } from "@/lib/paylater";
 import { planInstallments } from "@/lib/schedule";
@@ -82,8 +82,9 @@ function LaterFields({ lender, later, draft, loan }: { lender: PayLaterLender; l
     return { month, dues: (later.months[month] ?? 0) + p.amount_centavos };
   });
   // The month to warn about: the first one over the salary, or else the first one.
-  const over = later.salary > 0 ? months.find((m) => m.dues > later.salary) : undefined;
+  const over = later.salary > 0 ? months.find((m) => m.dues > salaryIn(m.month, later.salary, later.payChange)) : undefined;
   const shown = over ?? months[0];
+  const salary = shown ? salaryIn(shown.month, later.salary, later.payChange) : later.salary;
 
   return (
     <div className="grid grid-cols-2 gap-3 rounded-xl border border-border p-3">
@@ -123,9 +124,9 @@ function LaterFields({ lender, later, draft, loan }: { lender: PayLaterLender; l
           <p>
             Everything due in {monthLabel(shown.month)}: {formatPeso(shown.dues)}
             {over
-              ? `, ${formatPeso(over.dues - later.salary)} more than your salary.`
-              : later.salary > 0
-                ? `, ${Math.round((shown.dues / later.salary) * 100)}% of your salary.`
+              ? `, ${formatPeso(over.dues - salary)} more than your salary.`
+              : salary > 0
+                ? `, ${Math.round((shown.dues / salary) * 100)}% of your salary.`
                 : "."}
           </p>
         </div>

@@ -2,7 +2,7 @@
 
 import { usePickedMonth } from "@/components/picked-month";
 import { Card, Progress } from "@/components/ui/card";
-import { monthLabel } from "@/lib/budget";
+import { monthLabel, salaryIn, type PayChange } from "@/lib/budget";
 import { formatPeso, shortPeso } from "@/lib/money";
 import { cn, plural } from "@/lib/utils";
 
@@ -11,11 +11,13 @@ export type MonthDue = { month: string; total: number; utang: number; count: num
 const H = 88; // Tallest bar, in px.
 
 /** What is still to pay, month by month. Tap a bar to see that month against the salary, its payments, and what would be left after it. */
-export function MonthDues({ months, salary, cap, capPercent }: { months: MonthDue[]; salary: number; cap: number; capPercent: number }) {
+export function MonthDues({ months, salary: salaryNow, payChange, cap, capPercent }: { months: MonthDue[]; salary: number; payChange: PayChange | null; cap: number; capPercent: number }) {
   const { picked, setPicked, projection } = usePickedMonth();
   // The picked month can go away once its last payment is made.
   const current = months.find((m) => m.month === picked) ?? months[0];
-  const top = Math.max(salary, ...months.map((m) => m.total), 1);
+  // The dashed line and the text follow the month that is open.
+  const salary = salaryIn(current.month, salaryNow, payChange);
+  const top = Math.max(salaryNow, salary, ...months.map((m) => m.total), 1);
   const left = salary - current.total;
   const percent = salary > 0 ? Math.round((current.total / salary) * 100) : 0;
   const tight = salary > 0 && percent >= 80;
@@ -43,7 +45,7 @@ export function MonthDues({ months, salary, cap, capPercent }: { months: MonthDu
                     <span className="h-5 text-[0.6875rem] font-semibold leading-5 tabular">{on ? shortPeso(m.total) : ""}</span>
                     <span className="flex items-end" style={{ height: H }}>
                       <span
-                        className={cn("block w-6 rounded-t-[4px]", salary > 0 && m.total > salary ? "bg-destructive" : "bg-primary", !on && "opacity-50")}
+                        className={cn("block w-6 rounded-t-[4px]", salary > 0 && m.total > salaryIn(m.month, salaryNow, payChange) ? "bg-destructive" : "bg-primary", !on && "opacity-50")}
                         style={{ height: Math.max((m.total / top) * H, 2) }}
                       />
                     </span>
@@ -89,7 +91,7 @@ export function MonthDues({ months, salary, cap, capPercent }: { months: MonthDu
             {current.utang > cap && <p className="text-xs text-destructive">Over your {capPercent}% cap. Avoid new utang due this month.</p>}
           </div>
         )}
-        {salary > 0 && months.length > 1 && <p className="text-xs text-muted-foreground">Dashed line: your {formatPeso(salary)} salary.</p>}
+        {salary > 0 && months.length > 1 && <p className="text-xs text-muted-foreground">Dashed line: your {formatPeso(salary)} salary{payChange && ` in ${monthLabel(current.month)}`}.</p>}
       </Card>
       {months.map((m) => (
         <div key={m.month} hidden={m.month !== current.month} className="grid gap-2 xl:grid-cols-2 xl:items-start [&[hidden]]:hidden">

@@ -310,10 +310,13 @@ export async function updateAllowance(_prev: ActionState, fd: FormData): Promise
     const row = allowanceFields(fd);
     // Without a salary the form has no "Adjust to my salary" box, so that setting stays as it is.
     const auto = str(fd, "has_auto") ? { auto_amount: str(fd, "auto_amount") === "on" } : {};
+    // Once a pay change has started for this schedule, the amount on screen is the new one, so it replaces both.
+    const from = str(fd, "next_amount_from");
+    const started = from && date(fd, "old_next_date", "Next allowance date") >= from ? { next_amount_centavos: null, next_amount_from: null } : {};
     const supabase = await createClient();
     // Only from the date that was on screen: an old form must not bring back a payout that was already received.
     const saved = must(
-      await supabase.from("allowances").update({ ...row, ...auto }).eq("id", str(fd, "id")).eq("next_date", date(fd, "old_next_date", "Next allowance date")).select("id"),
+      await supabase.from("allowances").update({ ...row, ...auto, ...started }).eq("id", str(fd, "id")).eq("next_date", date(fd, "old_next_date", "Next allowance date")).select("id"),
     );
     if (!saved?.length) throw new FormError("This schedule changed after you opened it. Refresh the page, then edit it again.");
     refresh();
@@ -831,9 +834,26 @@ export async function saveProfile(_prev: ActionState, fd: FormData): Promise<Act
       savings_buffer_centavos: money(fd, "buffer", "Savings buffer"),
       updated_at: new Date().toISOString(),
     };
+    // A pay change that has started is the salary on screen, so what is typed now replaces it.
+    const planned = must(await supabase.from("settings").select("next_salary_from").maybeSingle())?.next_salary_from;
+    const started = planned && planned <= manilaToday() ? { next_salary_centavos: null, next_salary_from: null } : {};
     if (row.utang_cap_percent + row.savings_percent > 100) throw new FormError("Utang cap + savings can't be more than 100%");
-    check((await supabase.from("settings").upsert(row)).error);
+    check((await supabase.from("settings").upsert({ ...row, ...started })).error);
     refresh();
+  });
+}
+
+/** Plans a new salary from a later month on, or removes the plan. Fixed allowances change by the same share. */
+export async function setPayChange(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const remove = str(fd, "remove") === "yes";
+    const salary = remove ? null : money(fd, "new_salary", "New monthly pay");
+    const month = str(fd, "from");
+    if (!remove && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new FormError("Pick the month it starts");
+    const supabase = await createClient();
+    check((await supabase.rpc("set_pay_change", { p_salary: salary, p_from: remove ? null : `${month}-01` })).error);
+    refresh();
+    return remove ? { text: "Pay change removed" } : { text: "Pay change saved", detail: `${formatPeso(salary!)} a month from ${monthLabel(month)}` };
   });
 }
 

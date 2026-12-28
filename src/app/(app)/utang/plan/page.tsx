@@ -38,7 +38,7 @@ export default async function PlanPage() {
       {debts.length === 0 ? (
         <Card className="text-sm text-muted-foreground">You have no utang left to pay. Nice.</Card>
       ) : (
-        <DebtPlan debts={debts} bills={Object.fromEntries(billMonths)} salary={settings.monthly_salary_centavos} today={today} />
+        <DebtPlan debts={debts} bills={Object.fromEntries(billMonths)} salary={settings.monthly_salary_centavos} payChange={settings.pay_change} today={today} />
       )}
     </div>
   );

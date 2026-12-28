@@ -116,6 +116,7 @@ export default async function UtangPage() {
             cap={utangCap(settings)}
             capPercent={settings.utang_cap_percent}
             salary={settings.monthly_salary_centavos}
+            payChange={settings.pay_change}
           />
         </FormDialog>
       )}
