@@ -62,6 +62,55 @@ do $$ begin
   assert (select monthly_salary_centavos from settings) = 2000000, 'salary saved';
 end $$;
 
+-- Pay change: planned for a later month, paydays before it keep the old amount, each payday gets one amount only.
+begin;
+do $$
+declare me uuid := '11111111-1111-1111-1111-111111111111'; v_from date := (date_trunc('month', manila_today()) + interval '2 months')::date;
+  v_w uuid := (select id from wallets where name='GCash'); v_bal bigint; fixed uuid; auto uuid; bad text;
+begin
+  delete from allowances;
+  update settings set monthly_salary_centavos = 1600000;
+  insert into allowances (wallet_id, amount_centavos, schedule_days, next_date) values (v_w, 800000, '{31}', v_from - 1) returning id into fixed;
+  insert into allowances (wallet_id, amount_centavos, schedule_days, next_date, auto_amount) values (v_w, 300000, '{15}', v_from + 14, true) returning id into auto;
+  foreach bad in array array['set_pay_change(0, %L)', 'set_pay_change(null, %L)'] loop
+    begin execute format('select ' || bad, v_from); raise exception 'should not reach';
+    exception when others then assert sqlerrm = 'the new salary must be more than 0', sqlerrm; end;
+  end loop;
+  begin perform set_pay_change(1300000, date_trunc('month', manila_today())::date); raise exception 'should not reach';
+  exception when others then assert sqlerrm = 'pick a month after this one', sqlerrm; end;
+  begin perform set_pay_change(1300000, v_from + 1); raise exception 'should not reach';
+  exception when others then assert sqlerrm = 'pick a month after this one', sqlerrm; end;
+
+  perform set_pay_change(1000000, v_from);
+  perform set_pay_change(1300000, v_from);
+  assert (select (monthly_salary_centavos, next_salary_centavos, next_salary_from) from settings where user_id = me) = (1600000::bigint, 1300000::bigint, v_from), 'planned';
+  assert (select (amount_centavos, next_amount_centavos) from allowances where id = fixed) = (800000::bigint, 650000::bigint), 'same share, from the current amount';
+  assert (select next_amount_centavos from allowances where id = auto) is null, 'auto follows the salary';
+
+  select balance_centavos into v_bal from wallets where id = v_w;
+  perform receive_allowance(fixed, v_from - 1, null);
+  assert (select balance_centavos from wallets where id = v_w) = v_bal + 800000, 'last payday before it';
+  perform receive_allowance(fixed, (select next_date from allowances where id = fixed), null);
+  perform receive_allowance(fixed, (select next_date from allowances where id = fixed), null);
+  assert (select balance_centavos from wallets where id = v_w) = v_bal + 800000 + 650000 * 2, 'then the new amount, not cut again';
+
+  perform set_pay_change(null, null);
+  assert (select next_salary_centavos from settings where user_id = me) is null and (select next_amount_centavos from allowances where id = fixed) is null, 'removed';
+
+  -- One that has started is the pay now.
+  update settings set next_salary_centavos = 1300000, next_salary_from = date_trunc('month', manila_today());
+  update allowances set amount_centavos = 800000, next_amount_centavos = 650000, next_amount_from = date_trunc('month', manila_today()) where id = fixed;
+  begin perform set_pay_change(null, null); raise exception 'should not reach';
+  exception when others then assert sqlerrm like 'this pay change already started%', sqlerrm; end;
+  perform set_pay_change(2600000, v_from);
+  assert (select monthly_salary_centavos from settings where user_id = me) = 1300000, 'the started one is the base';
+  assert (select (amount_centavos, next_amount_centavos) from allowances where id = fixed) = (650000::bigint, 1300000::bigint), 'allowance too';
+  update allowances set next_date = date_trunc('month', manila_today())::date - 1, next_amount_from = date_trunc('month', manila_today()) where id = fixed;
+  begin perform set_pay_change(1300000, v_from); raise exception 'should not reach';
+  exception when others then assert sqlerrm = 'receive or skip your late allowance first', sqlerrm; end;
+end $$;
+rollback;
+
 -- Spending limits: whole centavos above zero, by category
 do $$ declare bad jsonb;
 begin

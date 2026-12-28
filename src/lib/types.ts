@@ -58,6 +58,9 @@ export type Allowance = {
   amount_centavos: number;
   schedule_days: number[];
   next_date: string;
+  /** What paydays from `next_amount_from` on pay, when a pay change is planned. */
+  next_amount_centavos: number | null;
+  next_amount_from: string | null;
 };
 
 export const DEFAULT_LENDERS: { name: string; kind: LenderKind }[] = [

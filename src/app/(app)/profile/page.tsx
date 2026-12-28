@@ -5,8 +5,8 @@ import { must } from "@/lib/errors";
 import { centavosToInput, formatPeso } from "@/lib/money";
 import { manilaToday, now } from "@/lib/dates";
 import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
-import { billsInMonth } from "@/lib/bills";
-import { borrowingRoom, duesByMonth, savingsTarget, suggestedAllowance, utangCap } from "@/lib/budget";
+import { billsInMonth, nextBillDate } from "@/lib/bills";
+import { borrowingRoom, duesByMonth, monthLabel, savingsTarget, suggestedAllowance, utangCap } from "@/lib/budget";
 import { Card, CardTitle, Progress } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { ActionForm } from "@/components/action-form";
@@ -15,7 +15,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { YourData } from "@/components/your-data";
 import { DeleteAccount } from "@/components/delete-account";
 import { PasswordForm } from "@/components/password-form";
-import { saveProfile, setEmailReminders } from "../actions";
+import { saveProfile, setEmailReminders, setPayChange } from "../actions";
 
 export const metadata = { title: "Profile" };
 
@@ -37,6 +37,7 @@ export default async function ProfilePage() {
   const initials = name.slice(0, 2).toUpperCase();
 
   const salary = settings.monthly_salary_centavos;
+  const months = Array.from({ length: 12 }, (_, n) => nextBillDate(`${month}-01`, 1, n + 1).slice(0, 7));
   const cap = utangCap(settings);
   const thisMonthDues = duesByMonth(dues).get(month) ?? 0;
   const thisMonthBills = billsInMonth(bills, month);
@@ -127,6 +128,44 @@ export default async function ProfilePage() {
           <SubmitButton className="col-span-2">Save profile</SubmitButton>
         </ActionForm>
       </Card>
+
+      {salary > 0 && (
+        <Card className="grid gap-3">
+          <div>
+            <p className="font-medium">Pay change{settings.pay_change && <span className="text-primary"> · Planned</span>}</p>
+            <p className="text-xs text-muted-foreground">
+              For new deductions or a raise. Allowances with a fixed amount change by the same share from that month on.
+            </p>
+          </div>
+          {settings.pay_change ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm tabular">
+                <b>{formatPeso(settings.pay_change.salary)}</b> a month from {monthLabel(settings.pay_change.from.slice(0, 7))}
+              </p>
+              <ActionForm action={setPayChange}>
+                <input type="hidden" name="remove" value="yes" />
+                <SubmitButton variant="outline" pendingText="Removing…">Remove</SubmitButton>
+              </ActionForm>
+            </div>
+          ) : (
+            <ActionForm action={setPayChange} className="grid grid-cols-2 gap-3">
+              <Label>
+                New monthly pay (₱)
+                <Input name="new_salary" inputMode="decimal" required placeholder={formatPeso(salary).slice(1)} className="tabular" />
+              </Label>
+              <Label>
+                Starts in
+                <select name="from" required defaultValue={months[0]} className="flex h-11 w-full min-w-0 rounded-md border border-border bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm">
+                  {months.map((m) => (
+                    <option key={m} value={m}>{monthLabel(m)}</option>
+                  ))}
+                </select>
+              </Label>
+              <SubmitButton className="col-span-2">Save pay change</SubmitButton>
+            </ActionForm>
+          )}
+        </Card>
+      )}
 
       </div>
 

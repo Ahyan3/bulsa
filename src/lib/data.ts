@@ -1,7 +1,8 @@
 import { ACTIVITY_COLUMNS, type ActivityRow } from "@/lib/activity";
 import type { createClient } from "@/lib/supabase/server";
 import { must } from "@/lib/errors";
-import { utangCap, type BudgetSettings, type Due } from "@/lib/budget";
+import { utangCap, type BudgetSettings, type Due, type PayChange } from "@/lib/budget";
+import { manilaToday } from "@/lib/dates";
 import type { LenderCredit } from "@/lib/credit";
 import { payLaterOptions, type PayLater } from "@/lib/paylater";
 import { readLimits, type Limits, type SpendRow } from "@/lib/spending";
@@ -12,6 +13,8 @@ type Client = Awaited<ReturnType<typeof createClient>>;
 export type Settings = BudgetSettings & {
   display_name: string | null;
   savings_buffer_centavos: number;
+  /** Planned, not started yet. Once it starts, it is the monthly salary. */
+  pay_change: PayChange | null;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -20,16 +23,20 @@ export const DEFAULT_SETTINGS: Settings = {
   monthly_salary_centavos: 0,
   utang_cap_percent: 30,
   savings_percent: 10,
+  pay_change: null,
 };
 
 export async function getSettings(supabase: Client): Promise<Settings> {
   const saved = must(
     await supabase
       .from("settings")
-      .select("display_name,savings_buffer_centavos,monthly_salary_centavos,utang_cap_percent,savings_percent")
+      .select("display_name,savings_buffer_centavos,monthly_salary_centavos,utang_cap_percent,savings_percent,next_salary_centavos,next_salary_from")
       .maybeSingle(),
   );
-  return { ...DEFAULT_SETTINGS, ...(saved ?? {}) };
+  if (!saved) return DEFAULT_SETTINGS;
+  const { next_salary_centavos: salary, next_salary_from: from, ...rest } = saved;
+  if (salary == null || from == null) return { ...rest, pay_change: null };
+  return from <= manilaToday() ? { ...rest, monthly_salary_centavos: salary, pay_change: null } : { ...rest, pay_change: { salary, from } };
 }
 
 /** Every unpaid installment plus each credit line's minimum due, as dated amounts. */
@@ -77,6 +84,7 @@ export async function getPayLater(supabase: Client, today: string, lenderId?: st
     dues,
     bills,
     salary: settings.monthly_salary_centavos,
+    payChange: settings.pay_change,
     cap: utangCap(settings),
     today,
     lenderId,

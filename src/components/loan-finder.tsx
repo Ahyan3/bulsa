@@ -7,7 +7,7 @@ import { Choices } from "@/components/choices";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
-import { monthLabel, type Due } from "@/lib/budget";
+import { monthLabel, salaryIn, type Due, type PayChange } from "@/lib/budget";
 import { useConnection, useToday } from "@/lib/connection";
 import { formatDate } from "@/lib/dates";
 import { RATES_CHECKED } from "@/lib/loan-terms";
@@ -70,6 +70,7 @@ export function LoanFinder({
   cap,
   capPercent,
   salary,
+  payChange,
 }: {
   lenders: SuggestLender[];
   dues: Due[];
@@ -78,6 +79,7 @@ export function LoanFinder({
   cap: number;
   capPercent: number;
   salary: number;
+  payChange: PayChange | null;
 }) {
   const [ask, setAsk] = useState<{ amount: string; months: number; purpose: Purpose }>({ amount: "", months: 3, purpose: "cash" });
   const today = useToday(serverToday);
@@ -129,7 +131,7 @@ export function LoanFinder({
         />
       </form>
 
-      <BeforeYouBorrow dues={[...dues, ...bills]} today={today} salary={salary} cap={cap} capPercent={capPercent} />
+      <BeforeYouBorrow dues={[...dues, ...bills]} today={today} salary={salary} payChange={payChange} cap={cap} capPercent={capPercent} />
 
       {!result ? (
         <p className="text-sm text-muted-foreground">
@@ -199,7 +201,7 @@ export function LoanFinder({
   );
 }
 
-function BeforeYouBorrow({ dues, today, salary, cap, capPercent }: { dues: Due[]; today: string; salary: number; cap: number; capPercent: number }) {
+function BeforeYouBorrow({ dues, today, salary, payChange, cap, capPercent }: { dues: Due[]; today: string; salary: number; payChange: PayChange | null; cap: number; capPercent: number }) {
   const month = today.slice(0, 7);
   const totals = new Map<string, number>();
   for (const d of dues) {
@@ -213,7 +215,7 @@ function BeforeYouBorrow({ dues, today, salary, cap, capPercent }: { dues: Due[]
       {heaviest && (
         <p>
           Your heaviest month is {monthLabel(heaviest[0])}, with <b className="tabular">{formatPeso(heaviest[1])}</b> already due in utang and bills
-          {salary > 0 && ` (${Math.round((heaviest[1] / salary) * 100)}% of your salary)`}.
+          {salary > 0 && ` (${Math.round((heaviest[1] / salaryIn(heaviest[0], salary, payChange)) * 100)}% of your salary)`}.
         </p>
       )}
       {salary > 0 && cap === 0 && (

@@ -6,6 +6,12 @@ export type BudgetSettings = {
   savings_percent: number;
 };
 
+/** A new monthly salary, and the first day of the month it starts. */
+export type PayChange = { salary: number; from: string };
+
+/** The salary in a month ("2027-02"), with a planned pay change counted from the month it starts. */
+export const salaryIn = (month: string, salary: number, change: PayChange | null) => (change && month >= change.from.slice(0, 7) ? change.salary : salary);
+
 export type Due = { due_date: string; amount_centavos: number };
 
 export const pct = (amount: number, percent: number) => Math.floor((amount * percent) / 100);

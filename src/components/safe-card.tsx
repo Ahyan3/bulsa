@@ -5,6 +5,7 @@ import { Modal } from "@/components/modal";
 import { useToday } from "@/lib/connection";
 import { daysBetween, formatDate } from "@/lib/dates";
 import { formatPeso } from "@/lib/money";
+import { lookAhead, type Ahead, type Dated } from "@/lib/ahead";
 import { monthLabel } from "@/lib/budget";
 import { usePickedMonth } from "@/components/picked-month";
 import type { MonthProjection } from "@/lib/projection";
@@ -12,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 export type SafeLine = { key: string; name: string; date: string; amount: number };
 
-/** Safe to spend, how much that is per day, and on tap, exactly how it was worked out. A month tapped in Dues by month shows what would be left then instead. */
+/** What can be spent a day so the money also lasts through the tight days later. Without an allowance schedule it is only what is left after the next 30 days of dues. On tap, exactly how it was worked out. A month tapped in Dues by month shows what would be left then instead. */
 export function SafeCard({
   balance,
   lines,
@@ -22,6 +23,8 @@ export function SafeCard({
   today: serverToday,
   hasPay,
   creditLines,
+  pays,
+  dues,
 }: {
   balance: number;
   lines: SafeLine[];
@@ -34,6 +37,9 @@ export function SafeCard({
   hasPay: boolean;
   /** A credit line has a minimum due. */
   creditLines: boolean;
+  /** Every payday and due from now to the last month in Dues by month. */
+  pays: Dated[];
+  dues: Dated[];
 }) {
   const [open, setOpen] = useState(false);
   const today = useToday(serverToday);
@@ -47,6 +53,8 @@ export function SafeCard({
     const months = projections.filter((p) => p.month <= projection.month);
     return <ProjectedCard {...{ projection, months, balance, buffer, hasPay, creditLines }} onBack={() => setPicked(null)} />;
   }
+  const ahead = payday ? lookAhead({ balance: balance - buffer, pays, dues, today }) : null;
+  if (ahead) return <AheadCard {...{ ahead, pays, dues, balance, buffer, lines, until, today, creditLines }} />;
 
   return (
     <>
@@ -95,6 +103,116 @@ export function SafeCard({
       </Modal>
     </>
   );
+}
+
+function AheadCard({
+  ahead,
+  pays,
+  dues,
+  balance,
+  buffer,
+  lines,
+  until,
+  today,
+  creditLines,
+}: {
+  ahead: Ahead;
+  pays: Dated[];
+  dues: Dated[];
+  balance: number;
+  buffer: number;
+  lines: SafeLine[];
+  until: string;
+  today: string;
+  creditLines: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const { perDay, day, days, left, afterPay } = ahead;
+  const short = left < 0;
+  const date = formatDate(day, day.slice(0, 4) !== today.slice(0, 4));
+  const wait = Math.max(daysBetween(today, until), 1);
+
+  // Pay and dues up to that day, by month. Late ones are in this month.
+  const months = new Map<string, { pay: number; due: number }>();
+  const add = (d: Dated, key: "pay" | "due") => {
+    if (d.date > day || (d.date === day && !afterPay)) return;
+    const k = (d.date < today ? today : d.date).slice(0, 7);
+    const m = months.get(k) ?? { pay: 0, due: 0 };
+    m[key] += d.amount;
+    months.set(k, m);
+  };
+  for (const p of pays) add(p, "pay");
+  for (const d of dues) add(d, "due");
+  const title = short ? `Short on ${date}` : "Safe to spend a day";
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+        className={cn("press grid gap-1 rounded-xl p-4 text-left shadow-sm lg:p-6", short ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground")}
+      >
+        <span className="flex items-center justify-between gap-3 text-sm">
+          <span>{title}</span>
+          <span className="shrink-0 text-xs font-medium underline underline-offset-2">See how</span>
+        </span>
+        <span className="text-4xl font-bold tracking-tight tabular lg:text-5xl">{formatPeso(short ? -left : perDay)}</span>
+        <span className="text-sm font-medium tabular">
+          {short
+            ? "Even if every pay comes and you spend only on dues."
+            : afterPay
+              ? `Makes your money last through ${date}`
+              : day === until
+                ? `Until your pay on ${date}`
+                : `Lasts until your pay on ${date}, when money is tightest`}
+        </span>
+        <span className="mt-1 text-xs tabular">
+          {formatPeso(balance)} in your wallets
+          {!short && day !== until && ` · ${formatPeso(perDay * wait)} of it to spend until ${formatDate(until)}`}
+        </span>
+      </button>
+      <Modal open={open} onClose={() => setOpen(false)} title={short ? `Why you're short on ${date}` : "How safe to spend works"}>
+        <dl className="divide-y divide-border text-sm">
+          <Row name="In your wallets" amount={formatPeso(balance)} />
+          {buffer > 0 && <Row name="Savings buffer" detail="Kept aside, set in Profile" amount={`− ${formatPeso(buffer)}`} />}
+          {[...months].sort(([a], [b]) => a.localeCompare(b)).map(([month, m]) => (
+            <Row
+              key={month}
+              name={month === day.slice(0, 7) ? `${monthLabel(month)}, up to the ${ordinal(day)}` : month === today.slice(0, 7) ? `Rest of ${monthLabel(month)}` : monthLabel(month)}
+              detail={`${formatPeso(m.pay)} pay − ${formatPeso(m.due)} due`}
+              amount={`${m.pay < m.due ? "−" : "+"} ${formatPeso(Math.abs(m.pay - m.due))}`}
+            />
+          ))}
+          <Row name={short ? title : `Left on ${date}`} detail={short ? undefined : afterPay ? "If you spend only on dues" : "Before your pay comes"} amount={formatPeso(Math.abs(left))} strong />
+          {!short && <Row name="Safe to spend a day" detail={days === 1 ? "For 1 day" : `Split over ${days} days`} amount={formatPeso(perDay)} strong />}
+        </dl>
+        <p className="mt-3 text-xs text-muted-foreground">
+          {short
+            ? "Move a due date, pay something smaller, or bring in other money before then. "
+            : "Food, fares and everything else you buy come out of this. Spend less today and tomorrow's amount goes up. "}
+          Pay that lands on the day something is due counts first.
+          {creditLines && " Credit lines count only their next minimum due."}
+        </p>
+        {lines.length > 0 && (
+          <>
+            <h3 className="mt-4 text-sm font-semibold">Due until {formatDate(until)}</h3>
+            <dl className="divide-y divide-border text-sm">
+              {lines.map((l) => (
+                <Row key={l.key} name={l.name} detail={l.date < today ? `${formatDate(l.date)}, late` : formatDate(l.date)} amount={formatPeso(l.amount)} />
+              ))}
+            </dl>
+          </>
+        )}
+      </Modal>
+    </>
+  );
+}
+
+/** "2027-03-28" -> "28th" */
+function ordinal(date: string) {
+  const n = Number(date.slice(8));
+  return `${n}${n > 10 && n < 14 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
 }
 
 /** Outlined, not filled, so it can't be taken for money that is there now. */

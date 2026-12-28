@@ -20,7 +20,8 @@ import Link from "next/link";
 import { TAP_TOP } from "@/lib/utils";
 import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
 import { billsInMonth } from "@/lib/bills";
-import { duesByMonth, suggestedAllowance } from "@/lib/budget";
+import { amountOn } from "@/lib/ahead";
+import { duesByMonth, monthLabel, suggestedAllowance } from "@/lib/budget";
 
 export const metadata = { title: "Allowance" };
 
@@ -36,7 +37,7 @@ function AllowanceFields({ a, wallets, today, hasSalary, perPayout }: FieldProps
       </Label>
       <Label className="col-span-2">
         Amount (₱)
-        <Input name="amount" inputMode="decimal" required defaultValue={a && centavosToInput(a.amount_centavos)} placeholder="2,500.00" className="tabular" />
+        <Input name="amount" inputMode="decimal" required defaultValue={a && centavosToInput(amountOn(a, a.next_date))} placeholder="2,500.00" className="tabular" />
       </Label>
       {/* A schedule into a hidden wallet has nothing picked, so saving can't move it without asking. */}
       <WalletPicker
@@ -71,7 +72,8 @@ function EditAllowance({ a, ...props }: FieldProps & { a: Schedule }) {
     <ActionForm action={updateAllowance} success="Schedule saved" className="grid grid-cols-2 gap-3">
       <input type="hidden" name="id" value={a.id} />
       <input type="hidden" name="old_next_date" value={a.next_date} />
-      <AllowanceFields key={`${a.next_date}-${a.amount_centavos}-${a.auto_amount}`} a={a} {...props} />
+      <input type="hidden" name="next_amount_from" value={a.next_amount_from ?? ""} />
+      <AllowanceFields key={`${a.next_date}-${amountOn(a, a.next_date)}-${a.auto_amount}`} a={a} {...props} />
       <SubmitButton className="col-span-2">Save</SubmitButton>
     </ActionForm>
   );
@@ -81,7 +83,7 @@ export default async function AllowancePage() {
   const supabase = await createClient();
   const today = manilaToday();
   const [allowRes, walletRes, settings, dues, bills] = await Promise.all([
-    supabase.from("allowances").select("id,wallet_id,name,amount_centavos,schedule_days,next_date,auto_amount").order("next_date"),
+    supabase.from("allowances").select("id,wallet_id,name,amount_centavos,schedule_days,next_date,auto_amount,next_amount_centavos,next_amount_from").order("next_date"),
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").eq("archived", false).order("created_at"),
     getSettings(supabase),
     getUpcomingDues(supabase),
@@ -95,6 +97,9 @@ export default async function AllowancePage() {
   const month = today.slice(0, 7);
   const monthDues = (duesByMonth(dues).get(month) ?? 0) + billsInMonth(bills, month);
   const { perPayout } = suggestedAllowance(settings, monthDues, payoutsPerMonth(allowances) || 2);
+  // Usually a schedule that was added twice. A peso over is only rounding.
+  const fixed = allowances.filter((a) => !a.auto_amount);
+  const scheduled = fixed.reduce((s, a) => s + amountOn(a, today) * a.schedule_days.length, 0);
   const fieldProps = { wallets, today, hasSalary, perPayout };
 
   return (
@@ -154,9 +159,12 @@ export default async function AllowancePage() {
             </div>
             <div className="shrink-0 text-right">
               <p className="text-lg font-semibold tabular">
-                {formatPeso(a.auto_amount && hasSalary ? perPayout : a.amount_centavos)}
+                {formatPeso(a.auto_amount && hasSalary ? perPayout : amountOn(a, a.next_date))}
               </p>
               {a.auto_amount && hasSalary && <Badge tone="success">Auto from salary</Badge>}
+              {!(a.auto_amount && hasSalary) && a.next_amount_from && a.next_amount_centavos != null && a.next_date < a.next_amount_from && (
+                <p className="text-xs text-muted-foreground tabular">{formatPeso(a.next_amount_centavos)} from {monthLabel(a.next_amount_from.slice(0, 7))}</p>
+              )}
             </div>
           </div>
           <div className="flex items-center justify-between gap-3">
@@ -207,10 +215,17 @@ export default async function AllowancePage() {
       </FormDialog>
       </PageActions>
 
+      {hasSalary && scheduled > settings.monthly_salary_centavos + 100 && (
+        <Card className="bg-amber-500/15 text-sm lg:col-span-full">
+          Your schedules add up to {formatPeso(scheduled)} a month, more than your {formatPeso(settings.monthly_salary_centavos)} salary. If one is there twice, remove it. For later months, Bulsa counts only your salary.
+        </Card>
+      )}
+
       <Card className="text-sm lg:col-span-full">
         {hasSalary ? (
           <p>
             Salary {formatPeso(settings.monthly_salary_centavos)} · utang cap {settings.utang_cap_percent}% · savings {settings.savings_percent}%.{" "}
+            {settings.pay_change && `${formatPeso(settings.pay_change.salary)} from ${monthLabel(settings.pay_change.from.slice(0, 7))}. `}
             <Link href="/profile" className="text-primary underline">Change in Profile</Link>
           </p>
         ) : (
