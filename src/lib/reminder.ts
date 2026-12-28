@@ -20,7 +20,7 @@ const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)}
 /** Today's email, or null when there is nothing new to say. The first one ever goes out for anything that is close. */
 export function reminderEmail(who: Pick<ReminderFor, "first" | "dues" | "bills">, today: string): Email | null {
   const until = new Date(Date.parse(`${today}T00:00:00Z`) + AHEAD * 86_400_000).toISOString().slice(0, 10);
-  const dues = [...who.dues, ...who.bills.flatMap((b) => billDues(b, until).map((d) => ({ date: d.date, centavos: b.amount_centavos, name: b.name })))]
+  const dues = [...who.dues, ...who.bills.flatMap((b) => billDues(b, until, today).map((d) => ({ date: d.date, centavos: b.amount_centavos, name: b.name })))]
     .filter((d) => d.date <= until)
     .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
   if (!dues.length || !(who.first || dues.some((d) => worthIt(daysBetween(today, d.date))))) return null;

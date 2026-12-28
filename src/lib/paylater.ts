@@ -55,7 +55,7 @@ export function payLaterOptions({ lenders, utangs, lines, dues, bills, salary, c
   today: string;
   lenderId?: string;
 }): PayLater {
-  const billed = bills.flatMap((b) => billDues(b, nextBillDate(today, 31, 14)).map((d) => ({ due_date: d.date, amount_centavos: b.amount_centavos })));
+  const billed = bills.flatMap((b) => billDues(b, nextBillDate(today, 31, 14), today).map((d) => ({ due_date: d.date, amount_centavos: b.amount_centavos })));
   const credit = new Map(availableCredit(lenders, utangs, lines).rows.map((r) => [r.id, r.available]));
   return {
     lenders: lenders.flatMap((l) => {

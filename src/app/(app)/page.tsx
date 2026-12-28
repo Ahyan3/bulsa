@@ -188,7 +188,7 @@ export default async function Dashboard() {
           <DueLines
             title={b.name}
             lender={b.name}
-            detail={b.payments_total != null ? `${b.seq}/${b.payments_total} · Bill` : `${billRepeat(b.interval_months)} bill`}
+            detail={b.payments_total != null ? `${b.seq}/${b.payments_total} · Bill` : `${billRepeat(b)}${b.interval_days ? "" : " bill"}`}
             amount={b.amount_centavos}
             date={date}
             today={today}

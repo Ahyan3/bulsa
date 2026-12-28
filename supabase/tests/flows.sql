@@ -201,6 +201,47 @@ do $$ begin
   assert (select balance_centavos from wallets where name='GCash') = 383334, 'gcash back';
 end $$;
 
+-- Load: 15 days from the day it is bought, however early, at that day's price. Rolled back after.
+begin;
+do $$
+declare v_load uuid; v_day date := public.manila_today(); v_gcash uuid := (select id from wallets where name='GCash'); v_bal bigint;
+  v_req uuid := gen_random_uuid();
+begin
+  select balance_centavos into v_bal from wallets where id = v_gcash;
+  insert into bills (name, amount_centavos, interval_days, due_day, next_due_date) values ('Load', 9900, 15, 1, v_day + 6) returning id into v_load;
+  perform pay_bill(v_req, v_load, v_day + 6, 10200, v_gcash, null);
+  assert (select (next_due_date, payments_made, amount_centavos) from bills where id = v_load) = (v_day + 15, 1, 9900::bigint), 'bought early';
+  assert (select balance_centavos from wallets where id = v_gcash) = v_bal - 10200, 'real price paid';
+  perform pay_bill(v_req, v_load, v_day + 6, 10200, v_gcash, null);
+  assert (select payments_made from bills where id = v_load) = 1, 'a retry pays once';
+  -- Used up the same day. The due date stays, so only the request id tells it from a retry.
+  perform pay_bill(gen_random_uuid(), v_load, v_day + 15, 9900, v_gcash, v_day);
+  assert (select (next_due_date, payments_made) from bills where id = v_load) = (v_day + 15, 2), 'bought twice in a day';
+  -- One forgotten earlier is logged without pulling the date back.
+  perform pay_bill(gen_random_uuid(), v_load, v_day + 15, 9900, null, v_day - 10);
+  assert (select next_due_date from bills where id = v_load) = v_day + 15, 'older one logged late';
+  begin
+    perform pay_bill(gen_random_uuid(), v_load, v_day + 15, 9900, null, v_day + 1);
+    raise exception 'should not reach';
+  exception when others then assert sqlerrm like 'the date paid can%', sqlerrm;
+  end;
+  delete from bills where id = v_load;
+
+  -- Bought 3 days ago, logged today; undo puts the old date and the money back.
+  select balance_centavos into v_bal from wallets where id = v_gcash;
+  insert into bills (name, amount_centavos, interval_days, due_day, next_due_date) values ('Load', 9900, 15, 1, v_day - 5) returning id into v_load;
+  perform pay_bill(gen_random_uuid(), v_load, v_day - 5, 9900, v_gcash, v_day - 3);
+  assert (select next_due_date from bills where id = v_load) = v_day + 12, 'counts from the day bought';
+  perform undo_bill_payment((select id from transactions where bill_id = v_load));
+  assert (select (next_due_date, payments_made) from bills where id = v_load) = (v_day - 5, 0), 'load undone';
+  assert (select balance_centavos from wallets where id = v_gcash) = v_bal, 'load money back';
+
+  -- A bill by the month keeps its fixed date when paid early.
+  perform pay_bill(gen_random_uuid(), id, next_due_date, 800000, null, v_day) from bills where name = 'ADV160';
+  assert (select next_due_date from bills where name = 'ADV160') = '2027-02-19', 'monthly date stays';
+end $$;
+rollback;
+
 -- Pay-later bills. Two purchases share the monthly bills; the spending has no wallet.
 insert into lenders (name, kind) values ('SPayLater','bnpl');
 select add_paylater_purchase((select id from lenders where name='SPayLater'), 'Case', 68276, 68276, 3, '2026-12-23', '2027-01-15', false) as later_id \gset
