@@ -104,6 +104,8 @@ export type Bill = {
   name: string;
   amount_centavos: number;
   interval_months: number;
+  /** Set for a bill every so many days, like 15-day load. It counts from the day it was paid, not from the due date. */
+  interval_days?: number | null;
   due_day: number;
   next_due_date: string;
   payments_total: number | null;

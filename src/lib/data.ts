@@ -49,7 +49,7 @@ export async function getActiveBills(supabase: Client): Promise<Bill[]> {
   const bills = must(
     await supabase
       .from("bills")
-      .select("id,name,amount_centavos,interval_months,due_day,next_due_date,payments_total,payments_made")
+      .select("id,name,amount_centavos,interval_months,interval_days,due_day,next_due_date,payments_total,payments_made")
       .order("next_due_date"),
   ) as Bill[] | null;
   return (bills ?? []).filter((b) => b.payments_total == null || b.payments_made < b.payments_total);

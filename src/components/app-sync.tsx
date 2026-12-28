@@ -29,7 +29,7 @@ export async function AppSync() {
       .select("name,next_due_date,min_due_centavos")
       .eq("archived", false)
       .gt("min_due_centavos", 0),
-    supabase.from("bills").select("id,name,amount_centavos,interval_months,due_day,next_due_date,payments_total,payments_made"),
+    supabase.from("bills").select("id,name,amount_centavos,interval_months,interval_days,due_day,next_due_date,payments_total,payments_made"),
   ]);
   // Enough ahead to keep reminding for a while when the app isn't opened.
   const until = addDays(manilaToday(), 60);
@@ -43,8 +43,9 @@ export async function AppSync() {
       name: i.utang?.lender?.name ?? i.utang?.title ?? "Utang",
     })),
     ...(credit.data ?? []).map((c) => ({ date: c.next_due_date, centavos: c.min_due_centavos, name: c.name })),
+    // The date after next of a bill by the day moves with the day it is paid, which opens the app and sends a new list.
     ...((bills.data ?? []) as Bill[]).flatMap((b) =>
-      billDues(b, until).map((d) => ({ date: d.date, centavos: b.amount_centavos, name: b.name })),
+      billDues(b, until).slice(0, b.interval_days ? 1 : undefined).map((d) => ({ date: d.date, centavos: b.amount_centavos, name: b.name })),
     ),
   ];
   return <AppBridge dues={dues} />;

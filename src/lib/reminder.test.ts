@@ -25,6 +25,11 @@ test("a bill that missed two months counts twice", () => {
   assert.equal(reminderEmail({ first: false, dues: [], bills: [bill] }, TODAY)!.subject, "₱5,000.00 due today, ₱5,000.00 late");
 });
 
+test("load that ran out 20 days ago is late once", () => {
+  const load = { id: "l", name: "Load", amount_centavos: 9900, interval_months: 1, interval_days: 15, due_day: 7, next_due_date: "2026-12-07", payments_total: null, payments_made: 1 };
+  assert.equal(reminderEmail({ first: false, dues: [], bills: [load] }, TODAY)!.subject, "₱99.00 late");
+});
+
 test("names can't add HTML", () => {
   const m = mail([due(TODAY, 100, `<img src=x onerror="a">`)])!;
   assert.ok(!m.html.includes("<img src=x"));

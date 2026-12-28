@@ -36,8 +36,8 @@ function BillFields({ b }: { b?: Bill }) {
         Amount (₱)
         <Input name="amount" inputMode="decimal" required defaultValue={b ? centavosToInput(b.amount_centavos) : ""} placeholder="1,500.00" className="tabular" />
       </Label>
-      <RepeatPicker months={b?.interval_months} className="col-span-2" />
-      <DueDateField date={b?.next_due_date} dueDay={b?.due_day} className="col-span-2" />
+      <RepeatPicker months={b?.interval_months} days={b?.interval_days} className="col-span-2" />
+      <DueDateField date={b?.next_due_date} dueDay={b?.interval_days ? undefined : b?.due_day} className="col-span-2" />
       <Label>
         How many payments
         <Input name="payments_total" type="number" inputMode="numeric" min={1} max={600} defaultValue={b?.payments_total ?? ""} placeholder="No end" />
@@ -56,7 +56,8 @@ function EditBill({ b }: { b: Bill }) {
     <ActionForm action={updateBill} success="Bill saved" className="grid grid-cols-2 gap-3">
       <input type="hidden" name="id" value={b.id} />
       <input type="hidden" name="old_due_date" value={b.next_due_date} />
-      <BillFields key={`${b.next_due_date}-${b.payments_made}-${b.interval_months}`} b={b} />
+      {b.interval_days && <input type="hidden" name="was_days" value="1" />}
+      <BillFields key={`${b.next_due_date}-${b.payments_made}-${b.interval_months}-${b.interval_days}`} b={b} />
       <SubmitButton className="col-span-2">Save</SubmitButton>
     </ActionForm>
   );
@@ -147,7 +148,7 @@ export default async function BillsPage() {
   const [billRes, payRes, walletRes] = await Promise.all([
     supabase
       .from("bills")
-      .select("id,name,amount_centavos,interval_months,due_day,next_due_date,payments_total,payments_made")
+      .select("id,name,amount_centavos,interval_months,interval_days,due_day,next_due_date,payments_total,payments_made")
       .order("next_due_date"),
     supabase
       .from("transactions")
@@ -208,7 +209,7 @@ export default async function BillsPage() {
                   <p className="font-semibold tabular">{formatPeso(b.amount_centavos)}</p>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <p className="truncate text-xs text-muted-foreground">{billRepeat(b.interval_months)}</p>
+                  <p className="truncate text-xs text-muted-foreground">{billRepeat(b)}</p>
                   <DueBadge date={b.next_due_date} today={today} />
                 </div>
               </div>
@@ -222,7 +223,7 @@ export default async function BillsPage() {
                 </p>
               </div>
             )}
-            <BillPayForm bill={b} wallets={wallets} />
+            <BillPayForm bill={b} wallets={wallets} early />
             <BillDialog b={b} payments={payments.get(b.id) ?? []} />
           </Card>
           </BillSwipe>

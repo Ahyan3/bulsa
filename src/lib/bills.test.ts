@@ -45,7 +45,7 @@ test("a custom interval carries through due dates, totals and the end", () => {
   assert.equal(billEnds(b), "2027-11-30");
   assert.equal(billsInMonth([b], "2027-06"), 800000);
   assert.equal(billsInMonth([b], "2027-05"), 0);
-  assert.equal(billRepeat(5), "Every 5 mo");
+  assert.equal(billRepeat(b), "Every 5 mo");
 });
 
 test("month end is asked about, not guessed", () => {
@@ -59,4 +59,16 @@ test("month end is asked about, not guessed", () => {
   assert.equal(billDueDay("2027-02-28", "2027-02-28", null), null);
   assert.equal(billDueDay("2027-02-28", "2027-02-28", false), 28);
   assert.equal(billDueDay("2027-03-05", "2027-02-28", null), 5);
+});
+
+test("a bill by the day counts from the day it is paid", () => {
+  const load: Bill = { ...claude, name: "Load", amount_centavos: 9900, interval_days: 15, due_day: 1, next_due_date: "2027-01-01" };
+  const dates = (b: Bill, until: string, today: string) => billDues(b, until, today).map((d) => d.date);
+  assert.deepEqual(dates(load, "2027-01-31", "2026-12-28"), ["2027-01-01", "2027-01-16", "2027-01-31"]);
+  assert.equal(billsInMonth([load], "2027-01", "2026-12-28"), 29700);
+  assert.equal(billRepeat(load), "Every 15 days");
+  // 20 days late is one to buy, not two. The ones after count from today.
+  assert.deepEqual(dates(load, "2027-02-10", "2027-01-21"), ["2027-01-01", "2027-02-05"]);
+  assert.equal(billEnds({ ...load, payments_total: 3 }, "2026-12-28"), "2027-01-31");
+  assert.equal(billEnds({ ...load, payments_total: 1 }, "2027-01-21"), "2027-01-01");
 });

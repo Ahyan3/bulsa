@@ -693,8 +693,9 @@ function billFields(fd: FormData) {
   if (!name) throw new FormError("Give the bill a name");
   const amount = money(fd, "amount", "Amount");
   if (amount <= 0) throw new FormError("Amount must be more than ₱0");
-  const interval = Number(str(fd, "interval_months"));
-  if (!Number.isInteger(interval) || interval < 1 || interval > 12) throw new FormError("Pay every: 1 to 12 months");
+  const every = Number(str(fd, "repeat_every"));
+  const byDay = str(fd, "repeat-unit") === "days";
+  if (!Number.isInteger(every) || every < 1 || every > (byDay ? 365 : 12)) throw new FormError(byDay ? "Pay every: 1 to 365 days" : "Pay every: 1 to 12 months");
   const totalText = str(fd, "payments_total");
   const total = totalText === "" ? null : Number(totalText);
   if (total != null && (!Number.isInteger(total) || total < 1 || total > 600)) throw new FormError("Number of payments: 1 to 600, or blank if it has no end");
@@ -702,7 +703,7 @@ function billFields(fd: FormData) {
   if (!Number.isInteger(made) || made < 0) throw new FormError("Already paid: enter 0 or more");
   if (total != null && made > total) throw new FormError("Already paid can't be more than the number of payments");
   const next = date(fd, "next_due_date", "Next due date");
-  return { name, amount_centavos: amount, interval_months: interval, payments_total: total, payments_made: made, next_due_date: next };
+  return { name, amount_centavos: amount, interval_months: byDay ? 1 : every, interval_days: byDay ? every : null, payments_total: total, payments_made: made, next_due_date: next };
 }
 
 /** The answer to "Always due on the last day of the month", or null when it wasn't asked. */
@@ -712,7 +713,7 @@ export async function addBill(_prev: ActionState, fd: FormData): Promise<ActionS
   return run(async () => {
     const row = billFields(fd);
     const supabase = await createClient();
-    const due_day = billDueDay(row.next_due_date, null, monthEnd(fd));
+    const due_day = billDueDay(row.next_due_date, null, row.interval_days ? null : monthEnd(fd));
     checkNew((await supabase.from("bills").insert({ id: requestId(fd), ...row, due_day })).error);
     refresh();
     return { text: `${row.name} added`, detail: `Next due ${formatDate(row.next_due_date, true)}` };
@@ -723,7 +724,8 @@ export async function updateBill(_prev: ActionState, fd: FormData): Promise<Acti
   return run(async () => {
     const row = billFields(fd);
     const was = date(fd, "old_due_date", "Next due date");
-    const day = billDueDay(row.next_due_date, was, monthEnd(fd));
+    // A bill by the day has no day of the month to keep.
+    const day = row.interval_days ? null : billDueDay(row.next_due_date, str(fd, "was_days") ? null : was, monthEnd(fd));
     const supabase = await createClient();
     // Only from the due date that was on screen: an old form must not bring back a payment that was already made.
     const saved = must(
@@ -749,10 +751,12 @@ export async function payBill(_prev: ActionState, fd: FormData): Promise<ActionS
     check(
       (
         await supabase.rpc("pay_bill", {
+          p_request_id: requestId(fd),
           p_bill_id: id,
           p_due_date: date(fd, "due_date", "Due date"),
           p_amount: amount,
           p_wallet_id: walletId === "none" ? null : walletId,
+          p_paid_on: str(fd, "paid_on") ? date(fd, "paid_on", "Date paid") : null,
         })
       ).error,
     );
