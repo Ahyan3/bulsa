@@ -9,8 +9,8 @@ export const EXTRACT_FIELDS: Record<ExtractKind, Record<string, Field>> = {
   utang: {
     lender: { type: "text", description: "Lender or app name, e.g. BillEase, GGives, TikTok PayLater, TikTokLoan, SPayLater, JuanHand" },
     title: { type: "text", description: "Short name for what was bought or the loan, e.g. 'Earbuds order' or 'GLoan Dec'" },
-    principal: { type: "amount", description: "Amount borrowed or item price before fees" },
-    total: { type: "amount", description: "Total amount to repay including fees and interest" },
+    principal: { type: "amount", description: "Amount borrowed or item price before interest and fees. Lenders may label it 'Total loan amount'" },
+    total: { type: "amount", description: "Total amount to repay including fees and interest. If the image doesn't show it but nothing has been paid yet, the remaining balance" },
     count: { type: "integer", description: "Number of installments" },
     frequency: { type: "enum", values: ["monthly", "15d", "30d"], description: "How often installments are due" },
     start_date: { type: "date", description: "Date the loan or purchase was made" },
