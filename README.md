@@ -12,7 +12,7 @@ Personal utang + allowance tracker (PHP, Asia/Manila). Next.js App Router on Ver
 
 ## Features
 
-- Home: safe to spend until next allowance with a per-day amount and a tap-through breakdown, what to pay next, quick actions, and dues by month against the salary and utang cap.
+- Home: safe to spend until next allowance with a per-day amount and a tap-through breakdown, what to pay next, quick actions, and dues by month against the salary and utang cap. Tapping a month there turns the safe-to-spend card into a projection of what is left at the end of it (`src/lib/projection.ts`): today's balance, plus the allowances still to come this month and the salary of each later month, minus every due up to then. Everyday spending isn't counted.
 - Utang: loans and BNPL with generated installments (monthly, 15 or 30 days); mark paid from a wallet, undo, rename, delete.
 - Late fee on an overdue due (`installments.late_fee_centavos`, `set_late_fee`): it is part of the due's `amount_centavos`, so totals, payments, the plan and safe to spend count it. It can be changed or removed until the due is paid.
 - Debt-free plan (`/utang/plan`, `src/lib/plan.ts`): the date everything is paid if every due is paid on time, which utang to clear first (credit lines, then the smallest left), and what paying extra or passing a finished utang's payment to the next one changes. It only calculates; the amounts typed are kept on the device. No savings from paying early are counted, and neither is credit line interest.
