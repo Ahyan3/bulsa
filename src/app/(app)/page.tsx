@@ -25,6 +25,8 @@ import { getActiveBills, getSettings, payoutsPerMonth } from "@/lib/data";
 import { billDues, billRepeat, billsInMonth, nextBillDate } from "@/lib/bills";
 import { ACTIVITY_COLUMNS, type ActivityRow } from "@/lib/activity";
 import { duesByMonth, groupByMonth, monthLabel, suggestedAllowance, utangCap } from "@/lib/budget";
+import { projectMonths } from "@/lib/projection";
+import { PickedMonthProvider } from "@/components/picked-month";
 import { payLaterOptions } from "@/lib/paylater";
 import { availableCredit, paidBack, type LenderCredit } from "@/lib/credit";
 
@@ -149,6 +151,9 @@ export default async function Dashboard() {
   const credit = availableCredit(lenders, utangs, creditLines);
   const later = payLaterOptions({ lenders, utangs, lines: creditLines, dues, bills, salary: settings.monthly_salary_centavos, cap, today });
 
+  // What would be left at the end of each month in Dues by month. Tapping a bar shows it on the safe-to-spend card.
+  const projections = projectMonths({ balance: totalBalance, buffer, salary: settings.monthly_salary_centavos, allowances, dueMonths, today });
+
   const hasUtang = unpaid.length > 0 || creditLines.length > 0;
   const steps = [
     { done: wallets.length > 0, href: "/wallets", text: "Add your wallets and balances" },
@@ -200,6 +205,7 @@ export default async function Dashboard() {
     ) : null;
 
   return (
+    <PickedMonthProvider projections={projections}>
     <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-6">
       <LoadedAt at={now()} />
       <header className="flex items-center justify-between lg:col-span-2">
@@ -244,7 +250,16 @@ export default async function Dashboard() {
 
       <div className="contents lg:grid lg:grid-cols-1 lg:gap-6">
       {wallets.length > 0 && (
-        <SafeCard balance={totalBalance} lines={dueLines} buffer={buffer} until={horizon} payday={nextAllowance != null} today={today} />
+        <SafeCard
+          balance={totalBalance}
+          lines={dueLines}
+          buffer={buffer}
+          until={horizon}
+          payday={nextAllowance != null}
+          today={today}
+          hasPay={settings.monthly_salary_centavos > 0 || allowances.length > 0}
+          creditLines={creditLines.some((c) => c.min_due_centavos > 0)}
+        />
       )}
 
       {payNext.length > 0 && (
@@ -399,5 +414,6 @@ export default async function Dashboard() {
       )}
       </div>
     </div>
+    </PickedMonthProvider>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { usePickedMonth } from "@/components/picked-month";
 import { Card, Progress } from "@/components/ui/card";
 import { monthLabel } from "@/lib/budget";
 import { formatPeso, shortPeso } from "@/lib/money";
@@ -10,9 +10,9 @@ export type MonthDue = { month: string; total: number; utang: number; count: num
 
 const H = 88; // Tallest bar, in px.
 
-/** What is still to pay, month by month. Tap a bar to see that month against the salary and its payments. */
+/** What is still to pay, month by month. Tap a bar to see that month against the salary, its payments, and what would be left after it. */
 export function MonthDues({ months, salary, cap, capPercent }: { months: MonthDue[]; salary: number; cap: number; capPercent: number }) {
-  const [picked, setPicked] = useState<string | null>(null);
+  const { picked, setPicked, projection } = usePickedMonth();
   // The picked month can go away once its last payment is made.
   const current = months.find((m) => m.month === picked) ?? months[0];
   const top = Math.max(salary, ...months.map((m) => m.total), 1);
@@ -67,6 +67,13 @@ export function MonthDues({ months, salary, cap, capPercent }: { months: MonthDu
               ) : (
                 <><b>{tight ? "Tight month. " : ""}{percent}% of your salary.</b> {formatPeso(left)} left to live on.</>
               )}
+            </p>
+          )}
+          {/* The card at the top changes too, but it can be off the screen. */}
+          {projection && (
+            <p className="mt-2 flex flex-wrap justify-between gap-x-3 text-sm">
+              <span>Projected {projection.left < 0 ? "short" : "left"} after {monthLabel(projection.month)}</span>
+              <span className={cn("font-semibold tabular", projection.left < 0 && "text-destructive")}>{formatPeso(Math.abs(projection.left))}</span>
             </p>
           )}
         </div>
