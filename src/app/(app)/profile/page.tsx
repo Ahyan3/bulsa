@@ -3,19 +3,19 @@ import { LoadedAt, NeedsInternet } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
 import { must } from "@/lib/errors";
 import { centavosToInput, formatPeso } from "@/lib/money";
-import { manilaToday, now } from "@/lib/dates";
+import { formatDate, manilaToday, now } from "@/lib/dates";
 import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
 import { billsInMonth, nextBillDate } from "@/lib/bills";
 import { borrowingRoom, duesByMonth, monthLabel, savingsTarget, suggestedAllowance, utangCap } from "@/lib/budget";
 import { Card, CardTitle, Progress } from "@/components/ui/card";
-import { Input, Label } from "@/components/ui/input";
+import { Input, Label, SELECT } from "@/components/ui/input";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { YourData } from "@/components/your-data";
 import { DeleteAccount } from "@/components/delete-account";
 import { PasswordForm } from "@/components/password-form";
-import { saveProfile, setEmailReminders, setPayChange } from "../actions";
+import { saveProfile, setEmailBackup, setEmailReminders, setPayChange } from "../actions";
 
 export const metadata = { title: "Profile" };
 
@@ -29,11 +29,13 @@ export default async function ProfilePage() {
     getUpcomingDues(supabase),
     getActiveBills(supabase),
     supabase.from("allowances").select("schedule_days"),
-    supabase.from("settings").select("email_reminders").maybeSingle(),
+    supabase.from("settings").select("email_reminders,email_backup,backup_sent_on").maybeSingle(),
   ]);
   const email = (claims?.claims?.email as string | undefined) ?? "";
   const name = settings.display_name || email.split("@")[0] || "You";
-  const reminders = Boolean(must(remindRes)?.email_reminders);
+  const mail = must(remindRes);
+  const reminders = Boolean(mail?.email_reminders);
+  const backup = Boolean(mail?.email_backup);
   const initials = name.slice(0, 2).toUpperCase();
 
   const salary = settings.monthly_salary_centavos;
@@ -157,7 +159,7 @@ export default async function ProfilePage() {
               </Label>
               <Label>
                 Starts in
-                <select name="from" required defaultValue={months[0]} className="flex h-11 w-full min-w-0 rounded-md border border-border bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm">
+                <select name="from" required defaultValue={months[0]} className={SELECT}>
                   {months.map((m) => (
                     <option key={m} value={m}>{monthLabel(m)}</option>
                   ))}
@@ -190,6 +192,20 @@ export default async function ProfilePage() {
         <ActionForm action={setEmailReminders}>
           <input type="hidden" name="on" value={reminders ? "no" : "yes"} />
           <SubmitButton variant="outline">{reminders ? "Turn off" : "Turn on"}</SubmitButton>
+        </ActionForm>
+      </Card>
+
+      <Card className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-medium">Weekly backup by email{backup && <span className="text-primary"> · On</span>}</p>
+          <p className="text-xs text-muted-foreground">
+            A copy of everything, sent to your email every 7 days around 9 AM. Anyone who can open that email can read it.
+            {mail?.backup_sent_on && ` Last sent ${formatDate(mail.backup_sent_on, true)}.`}
+          </p>
+        </div>
+        <ActionForm action={setEmailBackup}>
+          <input type="hidden" name="on" value={backup ? "no" : "yes"} />
+          <SubmitButton variant="outline">{backup ? "Turn off" : "Turn on"}</SubmitButton>
         </ActionForm>
       </Card>
 

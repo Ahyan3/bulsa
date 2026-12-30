@@ -583,7 +583,7 @@ begin
     assert not has_table_privilege('anon', t.oid, 'select, insert, update, delete, truncate'), t.relname || ': open to anon';
     assert not has_table_privilege('authenticated', t.oid, 'truncate'), t.relname || ': can be truncated';
   end loop;
-  assert not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and ((prosecdef and proname not in ('use_ai_fill', 'delete_account')) or has_function_privilege('anon', oid, 'execute')) and proname not in ('due_reminders', 'take_reminder', 'return_reminder')), 'function open to anon or skipping RLS';
+  assert not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and ((prosecdef and proname not in ('use_ai_fill', 'delete_account')) or has_function_privilege('anon', oid, 'execute')) and proname not in ('due_reminders', 'take_reminder', 'return_reminder', 'due_backups', 'take_backup', 'return_backup')), 'function open to anon or skipping RLS';
   assert not has_schema_privilege('authenticated', 'private', 'usage') and not has_schema_privilege('anon', 'private', 'usage'), 'private schema is open';
 end $$;
 
@@ -661,6 +661,64 @@ do $$ begin
 exception when insufficient_privilege then null;
 end $$;
 reset role;
+
+-- Weekly backup: only for those who turned it on, every 7 days, only with the key, and it can be imported again.
+begin;
+update auth.users set email = 'a@example.com', email_confirmed_at = now() where id = '11111111-1111-1111-1111-111111111111';
+do $$
+declare k text := (select key from private.reminder_key); me uuid := '11111111-1111-1111-1111-111111111111'; j jsonb; fn text;
+begin
+  set local role anon;
+  assert due_backups(k) = '[]' and take_backup(k, me) is null, 'off at first';
+  foreach fn in array array['due_backups(''x'')', 'due_backups(null)', format('take_backup(''x'', %L)', me), format('return_backup(''x'', %L, null)', me)] loop
+    begin
+      execute 'select ' || fn;
+      raise exception 'should not reach %', fn;
+    exception when others then assert sqlerrm = 'wrong key', fn || ': ' || sqlerrm;
+    end;
+  end loop;
+  reset role;
+  update public.settings set email_backup = true where user_id = me;
+  set local role anon;
+  assert jsonb_array_length(due_backups(k)) = 1 and due_backups(k)->0->>'email' = 'a@example.com', 'only who turned it on';
+  j := take_backup(k, me);
+  assert jsonb_array_length(j->'transactions') > 5 and take_backup(k, me) is null and due_backups(k) = '[]', 'once a week';
+  perform return_backup(k, me, null);
+  assert jsonb_array_length(due_backups(k)) = 1, 'a failed one can be tried again';
+  reset role;
+  update public.settings set backup_sent_on = manila_today() - 6 where user_id = me;
+  assert due_backups(k) = '[]', 'not after 6 days';
+  update public.settings set backup_sent_on = manila_today() - 7 where user_id = me;
+  j := take_backup(k, me);
+  assert not exists (select 1 from jsonb_each(j) e, jsonb_array_elements(e.value) r where r->>'user_id' <> me::text), 'nobody else is in it';
+  create temp table mailed on commit drop as select pg_temp.dump(me) d;
+  perform set_config('request.jwt.claim.sub', me::text, true);
+  grant select on mailed to authenticated;
+  set local role authenticated;
+  perform import_data(gen_random_uuid(), j);
+  reset role;
+  assert pg_temp.dump(me) = (select d from mailed), 'every row came back the same';
+end $$;
+rollback;
+
+-- A bill with a category: its payments carry it, a change reaches past ones, and deleting the bill keeps them.
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+begin;
+set local role authenticated;
+do $$
+declare b uuid := gen_random_uuid(); d date := manila_today();
+begin
+  insert into bills (id, name, amount_centavos, due_day, next_due_date) values (b, 'Load', 9900, 1, d);
+  perform pay_bill(b, d, 9900);
+  assert (select spend_as is null and category = 'bill' from transactions where bill_id = b), 'just a bill at first';
+  update bills set spend_as = 'Load & internet' where id = b;
+  assert (select spend_as from transactions where bill_id = b) = 'Load & internet', 'past payments follow';
+  perform pay_bill(b, (select next_due_date from bills where id = b), 9900);
+  assert (select count(*) from transactions where bill_id = b and spend_as = 'Load & internet') = 2, 'new ones too';
+  delete from bills where id = b;
+  assert (select count(*) from transactions where note = 'Load' and bill_id is null and spend_as = 'Load & internet') >= 2, 'kept after deleting the bill';
+end $$;
+rollback;
 
 -- A lower balance logged as spending.
 select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);

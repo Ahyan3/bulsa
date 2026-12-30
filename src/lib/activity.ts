@@ -10,7 +10,7 @@ export type ActivityRow = Transaction & {
 };
 
 export const ACTIVITY_COLUMNS =
-  "id,wallet_id,to_wallet_id,type,amount_centavos,category,installment_id,credit_line_id,bill_id,bill_due_date,purchase_id,occurred_on,note,installment:installments(seq,utang:utangs(title,lender:lenders(name))),credit_line:credit_lines(name,lender:lenders(name)),bill:bills(name),purchase:paylater_purchases(utang:utangs(lender:lenders(name)))";
+  "id,wallet_id,to_wallet_id,type,amount_centavos,category,spend_as,installment_id,credit_line_id,bill_id,bill_due_date,purchase_id,occurred_on,note,installment:installments(seq,utang:utangs(title,lender:lenders(name))),credit_line:credit_lines(name,lender:lenders(name)),bill:bills(name),purchase:paylater_purchases(utang:utangs(lender:lenders(name)))";
 
 const EMOJI = new Map(EXPENSE_CATEGORIES.map((c) => [c.name, c.emoji]));
 
@@ -45,6 +45,7 @@ export function activityText(t: ActivityRow, wallets: Map<string, Wallet>): { la
     t.type !== "transfer" &&
       (name(t.wallet_id) ?? t.purchase?.utang?.lender?.name ?? (isBill ? "Not from a wallet" : "Deleted wallet or lender")),
     t.type === "payment" && (isBill ? "Bill" : "Utang payment"),
+    isBill && t.spend_as,
     t.category === "allowance" ? "Allowance" : !isBill && t.note,
   ].filter((d) => d && d !== label);
   return { label, details: details.join(" · ") };

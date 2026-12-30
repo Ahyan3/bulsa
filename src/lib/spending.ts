@@ -3,7 +3,7 @@ import { EXPENSE_CATEGORIES } from "./types.ts";
 // Where the money goes: spending per category and month, against the limits set for a month. All amounts are integer centavos.
 
 export type Limits = Record<string, number>;
-export type SpendRow = { id: string; type: string; category: string | null; amount_centavos: number; occurred_on: string; note: string | null };
+export type SpendRow = { id: string; type: string; category: string | null; spend_as?: string | null; amount_centavos: number; occurred_on: string; note: string | null };
 export type CategorySpend = { name: string; emoji: string; total: number; /** Whole percent of the month's spending. */ share: number; limit: number | null; rows: SpendRow[] };
 export type SpendMonth = { month: string; total: number; categories: CategorySpend[]; bills: number; utang: number };
 
@@ -16,9 +16,13 @@ export function readLimits(saved: unknown): Limits {
   return Object.fromEntries(Object.entries(saved).filter((e): e is [string, number] => Number.isSafeInteger(e[1]) && (e[1] as number) > 0));
 }
 
+/** The category an entry counts under, or null when it isn't spending. A bill with a category, like load, is. */
+export const spendCategory = (r: Pick<SpendRow, "type" | "category" | "spend_as">) =>
+  r.type === "expense" ? r.category || OTHER : r.type === "payment" ? r.spend_as || null : null;
+
 /**
  * One entry per month that has something, oldest first, and always `current`. Categories go from most to least
- * spent; ones with a limit are listed even at zero. Paying utang and bills is kept apart: a pay-later purchase is
+ * spent; ones with a limit are listed even at zero. Paying utang and other bills is kept apart: a pay-later purchase is
  * already spending on the day it was bought.
  */
 export function spendByMonth(rows: SpendRow[], limits: Limits, current: string): SpendMonth[] {
@@ -31,11 +35,11 @@ export function spendByMonth(rows: SpendRow[], limits: Limits, current: string):
   return [...months]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([month, all]) => {
-      const spent = all.filter((r) => r.type === "expense");
-      const paid = all.filter((r) => r.type === "payment");
+      const spent = all.filter((r) => spendCategory(r) != null);
+      const paid = all.filter((r) => r.type === "payment" && spendCategory(r) == null);
       const groups = new Map<string, SpendRow[]>(Object.keys(limits).map((name) => [name, []]));
       for (const r of spent) {
-        const name = r.category || OTHER;
+        const name = spendCategory(r)!;
         groups.set(name, [...(groups.get(name) ?? []), r]);
       }
       const total = sum(spent);

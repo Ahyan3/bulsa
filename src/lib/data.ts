@@ -120,7 +120,7 @@ export async function getSpending(supabase: Client, from: string): Promise<Spend
     const page = must(
       await supabase
         .from("transactions")
-        .select("id,type,category,amount_centavos,occurred_on,note")
+        .select("id,type,category,spend_as,amount_centavos,occurred_on,note")
         .in("type", ["expense", "payment"])
         .gte("occurred_on", from)
         .order("id")

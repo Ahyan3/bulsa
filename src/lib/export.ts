@@ -36,6 +36,9 @@ const LINKS: Partial<Record<Table, Record<string, Table>>> = {
   },
 };
 
+/** The file itself, the same from Download my data and by email. Amounts are in centavos. */
+export const backupFile = (tables: unknown, today: string) => JSON.stringify({ app: "Bulsa", exported_on: today, amounts: "PHP centavos", tables }, null, 2);
+
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const NOT_BACKUP = "That isn't a Bulsa backup. Pick the file from Download my data, named like bulsa-2026-12-24.json.";
 const NEWER = "This backup is from a newer version of Bulsa. Refresh the page, then try again.";

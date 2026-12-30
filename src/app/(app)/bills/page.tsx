@@ -10,14 +10,14 @@ import { RepeatPicker } from "@/components/repeat-picker";
 import { SubmitButton } from "@/components/submit-button";
 import { SwipeCard } from "@/components/swipe-card";
 import { CARD, Card, DueBadge, Steps } from "@/components/ui/card";
-import { Input, Label } from "@/components/ui/input";
+import { Input, Label, SELECT } from "@/components/ui/input";
 import { billEnds, billPaymentsLeft, billRepeat, billsInMonth } from "@/lib/bills";
 import { formatDate, manilaToday, now } from "@/lib/dates";
 import { must } from "@/lib/errors";
 import { centavosToInput, formatPeso } from "@/lib/money";
 import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
-import type { Bill, Wallet } from "@/lib/types";
+import { EXPENSE_CATEGORIES, type Bill, type Wallet } from "@/lib/types";
 import { TAP_TOP } from "@/lib/utils";
 import { addBill, deleteBill, undoBillPayment, updateBill } from "../actions";
 
@@ -35,6 +35,16 @@ function BillFields({ b }: { b?: Bill }) {
       <Label className="col-span-2">
         Amount (₱)
         <Input name="amount" inputMode="decimal" required defaultValue={b ? centavosToInput(b.amount_centavos) : ""} placeholder="1,500.00" className="tabular" />
+      </Label>
+      <Label className="col-span-2">
+        Count as spending
+        <select name="spend_as" key={b?.spend_as ?? ""} defaultValue={b?.spend_as ?? ""} className={SELECT}>
+          <option value="">No, just a bill</option>
+          {EXPENSE_CATEGORIES.filter((c) => c.name !== "Bills").map((c) => (
+            <option key={c.name} value={c.name}>{c.emoji} {c.name}</option>
+          ))}
+        </select>
+        <span className="text-xs font-normal text-muted-foreground">Pick one for things like load. What you paid then counts toward that category and its limit.</span>
       </Label>
       <RepeatPicker months={b?.interval_months} days={b?.interval_days} className="col-span-2" />
       <DueDateField date={b?.next_due_date} dueDay={b?.interval_days ? undefined : b?.due_day} className="col-span-2" />
@@ -148,7 +158,7 @@ export default async function BillsPage() {
   const [billRes, payRes, walletRes] = await Promise.all([
     supabase
       .from("bills")
-      .select("id,name,amount_centavos,interval_months,interval_days,due_day,next_due_date,payments_total,payments_made")
+      .select("id,name,amount_centavos,interval_months,interval_days,due_day,next_due_date,payments_total,payments_made,spend_as")
       .order("next_due_date"),
     supabase
       .from("transactions")
@@ -209,7 +219,7 @@ export default async function BillsPage() {
                   <p className="font-semibold tabular">{formatPeso(b.amount_centavos)}</p>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <p className="truncate text-xs text-muted-foreground">{billRepeat(b)}</p>
+                  <p className="truncate text-xs text-muted-foreground">{[billRepeat(b), b.spend_as].filter(Boolean).join(" · ")}</p>
                   <DueBadge date={b.next_due_date} today={today} />
                 </div>
               </div>

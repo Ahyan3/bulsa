@@ -80,7 +80,7 @@ export function SpendingMonth({ data: m, before, current }: { data: SpendMonth; 
             </div>
           ))}
         </dl>
-        <p className="mt-2 text-xs text-muted-foreground">Utang and bill payments aren&apos;t in the spending total. Something bought with pay later counts on the day you bought it.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Utang isn&apos;t in the spending total, and neither are bills, unless one has a category. Something bought with pay later counts on the day you bought it.</p>
       </Card>
     </div>
   );
