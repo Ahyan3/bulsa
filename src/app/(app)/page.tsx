@@ -24,7 +24,7 @@ import { ThemeQuickSwitch } from "@/components/theme-toggle";
 import { getActiveBills, getSettings, payoutsPerMonth } from "@/lib/data";
 import { billDues, billRepeat, billsInMonth, nextBillDate } from "@/lib/bills";
 import { ACTIVITY_COLUMNS, type ActivityRow } from "@/lib/activity";
-import { duesByMonth, groupByMonth, monthLabel, suggestedAllowance, utangCap } from "@/lib/budget";
+import { duesByMonth, groupByMonth, monthLabel, suggestedAllowance, utangCap, utangNow } from "@/lib/budget";
 import { amountOn, expectedPay } from "@/lib/ahead";
 import { projectMonths } from "@/lib/projection";
 import { PickedMonthProvider } from "@/components/picked-month";
@@ -256,6 +256,7 @@ export default async function Dashboard() {
       <div className="contents lg:grid lg:grid-cols-1 lg:gap-6">
       {wallets.length > 0 && (
         <SafeCard
+          utang={utangNow(dues, month)}
           balance={totalBalance}
           lines={dueLines}
           buffer={buffer}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Logo } from "@/components/logo";
 import { Modal } from "@/components/modal";
 import { useToday } from "@/lib/connection";
@@ -16,6 +17,7 @@ export type SafeLine = { key: string; name: string; date: string; amount: number
 
 /** What can be spent a day so the money also lasts through the tight days later. Without an allowance schedule it is only what is left after the next 30 days of dues. On tap, exactly how it was worked out. A month tapped in Dues by month shows what would be left then instead. */
 export function SafeCard({
+  utang,
   balance,
   lines,
   buffer,
@@ -27,6 +29,8 @@ export function SafeCard({
   pays,
   dues,
 }: {
+  /** Still to pay this month, or in the next month with some. On the front of the card. */
+  utang: { month: string; amount: number };
   balance: number;
   lines: SafeLine[];
   buffer: number;
@@ -54,11 +58,14 @@ export function SafeCard({
     return <ProjectedCard {...{ projection, months, balance, buffer, hasPay, creditLines }} onBack={() => setPicked(null)} />;
   }
   const ahead = payday ? lookAhead({ balance: balance - buffer, pays, dues, today }) : null;
-  if (ahead) return <AheadCard {...{ ahead, pays, dues, balance, buffer, lines, until, today, creditLines }} />;
+  if (ahead) return <AheadCard {...{ utang, ahead, pays, dues, balance, buffer, lines, until, today, creditLines }} />;
 
   return (
     <>
       <BankCard
+        utang={utang}
+        today={today}
+        balance={balance}
         short={safe < 0}
         title={`${safe < 0 ? "Short" : "Safe to spend"} until ${formatDate(until)}`}
         amount={Math.abs(safe)}
@@ -90,8 +97,15 @@ export function SafeCard({
   );
 }
 
-/** Looks like a bank card: teal, or red when short, and the same in light and dark. On tap, how it was worked out. */
+type Fact = { label: string; amount: number };
+
+const FACE = "relative isolate col-start-1 row-start-1 grid content-between gap-3 overflow-hidden rounded-2xl bg-linear-to-br p-5 text-left text-white shadow-lg ring-1 ring-inset ring-white/15 backface-hidden lg:p-7";
+
+/** Looks like a bank card: teal, or red when short, and the same in light and dark. A tap turns it over: the utang to pay in front, safe to spend on the back. */
 function BankCard({
+  utang,
+  today,
+  balance,
   short,
   title,
   amount,
@@ -99,57 +113,115 @@ function BankCard({
   facts,
   onOpen,
 }: {
+  utang: { month: string; amount: number };
+  today: string;
+  balance: number;
+  /** The rest is for the back. */
   short: boolean;
   title: string;
   amount: number;
-  note: React.ReactNode;
-  /** Along the bottom, where a card has its name and date. */
-  facts: { label: string; amount: number }[];
+  note?: React.ReactNode;
+  facts: Fact[];
+  /** Shows how it was worked out. */
   onOpen: () => void;
 }) {
+  const [flipped, setFlipped] = useState(false);
+  const front = useRef<HTMLButtonElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const color = short ? "from-red-700 to-red-950" : "from-teal-700 to-teal-950";
+
+  function flip() {
+    // Now, not after the event: the side facing away can't hold the focus.
+    flushSync(() => setFlipped(!flipped));
+    (flipped ? front : back).current?.focus({ preventScroll: true });
+  }
+
   return (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      onClick={onOpen}
-      className={cn(
-        "press relative isolate grid gap-3 overflow-hidden rounded-2xl bg-linear-to-br p-5 text-left text-white shadow-lg ring-1 ring-inset ring-white/15 lg:p-7",
-        short ? "from-red-700 to-red-950" : "from-teal-700 to-teal-950",
-      )}
-    >
-      {/* The pocket from the logo, printed large and faint, running off the corner. */}
-      <svg viewBox="124 84 264 344" className="absolute -bottom-10 -right-6 -z-10 h-56 w-auto fill-white/[0.06] lg:h-72" aria-hidden>
-        <path d="M144 84H190a20 20 0 0 1 20 20V240H368a20 20 0 0 1 20 20V316a112 112 0 0 1-112 112H236A112 112 0 0 1 124 316V104a20 20 0 0 1 20-20Z" />
-        <path d="M232.5 220A76 76 0 1 1 375.5 220Z" />
-      </svg>
-      <span className="flex items-center justify-between gap-3">
-        <span aria-hidden>
-          <Logo className="h-6 lg:h-7" pocket="fill-white" />
-        </span>
-        <span className="shrink-0 text-xs font-medium underline underline-offset-2">See how</span>
-      </span>
-      <svg viewBox="0 0 40 30" className="h-7 w-auto lg:h-9" aria-hidden>
-        <rect width="40" height="30" rx="5" className="fill-coin" />
-        <path d="M0 10h13M0 20h13M27 10h13M27 20h13M13 0v30M27 0v30M13 15h14" fill="none" stroke="#000" strokeOpacity="0.35" strokeWidth="1.25" />
-      </svg>
-      <span className="grid gap-1">
-        <span className="text-sm">{title}</span>
-        <span className="text-4xl font-bold tracking-tight tabular lg:text-5xl">{formatPeso(amount)}</span>
-        {note && <span className="text-sm font-medium tabular">{note}</span>}
-      </span>
-      <span className="flex flex-wrap justify-between gap-x-6 gap-y-2">
-        {facts.map((f) => (
-          <span key={f.label} className="grid">
-            <span className="text-xs text-white/85">{f.label}</span>
-            <span className="text-sm font-semibold tabular">{formatPeso(f.amount)}</span>
+    <div className="press perspective-distant">
+      <div className={cn("grid transition-transform duration-500 transform-3d", flipped && "rotate-y-180")}>
+        <button ref={front} type="button" onClick={flip} inert={flipped} className={cn(FACE, color)}>
+          <Pocket />
+          <span className="flex items-center justify-between gap-3">
+            <span aria-hidden>
+              <Logo className="h-6 lg:h-7" pocket="fill-white" />
+            </span>
+            <TurnOver />
           </span>
-        ))}
-      </span>
-    </button>
+          <svg viewBox="0 0 40 30" className="h-7 w-auto lg:h-9" aria-hidden>
+            <rect width="40" height="30" rx="5" className="fill-coin" />
+            <path d="M0 10h13M0 20h13M27 10h13M27 20h13M13 0v30M27 0v30M13 15h14" fill="none" stroke="#000" strokeOpacity="0.35" strokeWidth="1.25" />
+          </svg>
+          <Headline title={utang.month <= today.slice(0, 7) ? "Utang this month" : `Utang in ${monthLabel(utang.month)}`} amount={utang.amount} />
+          <Facts facts={[{ label: "In your wallets", amount: balance }, ...(short ? [{ label: title, amount }] : [])]} />
+        </button>
+
+        <div inert={!flipped} className={cn(FACE, color, "rotate-y-180 pt-0 lg:pt-0")}>
+          {/* Under everything but See how, so a tap anywhere else turns the card. */}
+          <button ref={back} type="button" onClick={flip} aria-label="Turn the card over" className="absolute inset-0 rounded-2xl -outline-offset-4!" />
+          <span aria-hidden className="pointer-events-none relative -mx-5 mt-5 block h-9 bg-black/60 lg:-mx-7 lg:mt-7 lg:h-11" />
+          <div className="pointer-events-none relative grid gap-3">
+            <Headline title={title} amount={amount} note={note} />
+            <Facts facts={facts} />
+          </div>
+          <div className="pointer-events-none relative -mb-2 flex items-center justify-between gap-3">
+            <button type="button" aria-haspopup="dialog" onClick={onOpen} className="pointer-events-auto -ml-2 min-h-11 px-2 text-sm font-medium underline underline-offset-2">
+              See how
+            </button>
+            <TurnOver />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The pocket from the logo, printed large and faint, running off the corner. */
+function Pocket() {
+  return (
+    <svg viewBox="124 84 264 344" className="absolute -bottom-10 -right-6 -z-10 h-56 w-auto fill-white/[0.06] lg:h-72" aria-hidden>
+      <path d="M144 84H190a20 20 0 0 1 20 20V240H368a20 20 0 0 1 20 20V316a112 112 0 0 1-112 112H236A112 112 0 0 1 124 316V104a20 20 0 0 1 20-20Z" />
+      <path d="M232.5 220A76 76 0 1 1 375.5 220Z" />
+    </svg>
+  );
+}
+
+function TurnOver() {
+  return (
+    <span className="flex shrink-0 items-center gap-1 text-xs font-medium">
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5" />
+      </svg>
+      Flip
+    </span>
+  );
+}
+
+function Headline({ title, amount, note }: { title: string; amount: number; note?: React.ReactNode }) {
+  return (
+    <span className="grid gap-1">
+      <span className="text-sm">{title}</span>
+      <span className="text-4xl font-bold tracking-tight tabular lg:text-5xl">{formatPeso(amount)}</span>
+      {note && <span className="text-sm font-medium tabular">{note}</span>}
+    </span>
+  );
+}
+
+/** Along the bottom, where a card has its name and date. */
+function Facts({ facts }: { facts: Fact[] }) {
+  return (
+    <span className="flex flex-wrap justify-between gap-x-6 gap-y-2">
+      {facts.map((f) => (
+        <span key={f.label} className="grid">
+          <span className="text-xs text-white/85">{f.label}</span>
+          <span className="text-sm font-semibold tabular">{formatPeso(f.amount)}</span>
+        </span>
+      ))}
+    </span>
   );
 }
 
 function AheadCard({
+  utang,
   ahead,
   pays,
   dues,
@@ -160,6 +232,7 @@ function AheadCard({
   today,
   creditLines,
 }: {
+  utang: { month: string; amount: number };
   ahead: Ahead;
   pays: Dated[];
   dues: Dated[];
@@ -192,18 +265,13 @@ function AheadCard({
   return (
     <>
       <BankCard
+        utang={utang}
+        today={today}
+        balance={balance}
         short={short}
         title={title}
         amount={short ? -left : perDay}
-        note={
-          short
-            ? "Even if every pay comes and you spend only on dues."
-            : afterPay
-              ? `Makes your money last through ${date}`
-              : day === until
-                ? `Until your pay on ${date}`
-                : `Lasts until your pay on ${date}, when money is tightest`
-        }
+        note={short && "Even if every pay comes and you spend only on dues."}
         facts={[
           { label: "In your wallets", amount: balance },
           ...(!short && day !== until ? [{ label: `To spend until ${formatDate(until)}`, amount: perDay * wait }] : []),
