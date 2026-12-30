@@ -14,7 +14,7 @@
   --destructive: #c81e1e;
   --destructive-foreground: #ffffff;
   --ring: #0f766e;
-  /* The coin in the logo. Nothing else uses it. */
+  /* The coin in the logo, and the chip on the safe-to-spend card. Nothing else uses it. */
   --coin: #f5a623;
   /* One color per wallet, in order. Checked for color blindness side by side. */
   --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
@@ -95,6 +95,13 @@ body {
 .sheet::backdrop { background: rgb(0 0 0 / 0.5); }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(2rem); } }
 html:has(dialog[open]) { overflow: hidden; }
+
+/* The + button on Home: it turns into a close button and its choices rise out of it. */
+.add-menu::backdrop { background: rgb(0 0 0 / 0.5); }
+.add-item { animation: add-item 0.18s ease-out backwards; }
+.add-close { animation: add-close 0.18s ease-out; }
+@keyframes add-item { from { opacity: 0; transform: translateY(1.5rem) scale(0.9); } }
+@keyframes add-close { from { rotate: 0deg; } }
 
 /* From here up it is a computer: side navigation and columns. Same width as Tailwind's lg. */
 @media (min-width: 64rem) {

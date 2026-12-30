@@ -17,7 +17,7 @@ import type { Allowance, CreditLine, Wallet } from "@/lib/types";
 import { ActivityLine } from "@/components/activity-line";
 import { MonthPager } from "@/components/month-pager";
 import { MonthDues } from "@/components/month-dues";
-import { QuickActions } from "@/components/quick-actions";
+import { AddMenu } from "@/components/add-menu";
 import { SafeCard, type SafeLine } from "@/components/safe-card";
 import { RelativeDue } from "@/components/due-badge";
 import { ThemeQuickSwitch } from "@/components/theme-toggle";
@@ -209,8 +209,10 @@ export default async function Dashboard() {
 
   return (
     <PickedMonthProvider projections={projections}>
-    <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-6">
+    {/* The space at the end keeps the + button off the last card. */}
+    <div className="relative grid gap-4 pb-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-6">
       <LoadedAt at={now()} />
+      {wallets.length > 0 && <AddMenu wallets={wallets} today={today} later={later} />}
       <header className="flex items-center justify-between lg:col-span-2">
         <h1 className="text-2xl font-bold tracking-tight">
           <span className="lg:hidden">Bulsa</span>
@@ -308,8 +310,6 @@ export default async function Dashboard() {
           ]}
         />
       )}
-
-      {wallets.length > 0 && <QuickActions wallets={wallets} today={today} later={later} />}
 
       <section id="dues-by-month" className="grid scroll-mt-4 gap-2">
         <div className="flex items-baseline justify-between">

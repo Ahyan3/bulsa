@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Logo } from "@/components/logo";
 import { Modal } from "@/components/modal";
 import { useToday } from "@/lib/connection";
 import { daysBetween, formatDate } from "@/lib/dates";
@@ -47,7 +48,6 @@ export function SafeCard({
   const due = lines.reduce((s, l) => s + l.amount, 0);
   const safe = balance - due - buffer;
   const days = Math.max(daysBetween(today, until), 1);
-  const part = (n: number) => ({ width: `${Math.max(0, Math.min(100, (n / balance) * 100))}%` });
 
   if (projection) {
     const months = projections.filter((p) => p.month <= projection.month);
@@ -58,33 +58,18 @@ export function SafeCard({
 
   return (
     <>
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-        className={`press grid gap-1 rounded-xl p-4 text-left shadow-sm lg:p-6 ${safe < 0 ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground"}`}
-      >
-        <span className="flex items-center justify-between gap-3 text-sm">
-          <span>{safe < 0 ? "Short" : "Safe to spend"} until {formatDate(until)}</span>
-          <span className="flex items-center gap-1 text-xs font-medium underline underline-offset-2">See how</span>
-        </span>
-        <span className="text-4xl font-bold tracking-tight tabular lg:text-5xl">{formatPeso(Math.abs(safe))}</span>
-        {safe > 0 && (
-          <span className="text-sm font-medium tabular">
-            About {formatPeso(Math.floor(safe / days))} a day for {days === 1 ? "1 day" : `${days} days`}
-          </span>
-        )}
-        {safe >= 0 && balance > 0 && (
-          <span aria-hidden className="mt-2 flex h-2 gap-0.5 overflow-hidden rounded-full">
-            <span className="grow bg-current" style={part(safe)} />
-            <span className="flex-1 bg-current opacity-35" />
-          </span>
-        )}
-        <span className="mt-1 text-xs tabular">
-          {formatPeso(balance)} balance − {formatPeso(due)} due
-          {buffer > 0 ? ` − ${formatPeso(buffer)} buffer` : ""}
-        </span>
-      </button>
+      <BankCard
+        short={safe < 0}
+        title={`${safe < 0 ? "Short" : "Safe to spend"} until ${formatDate(until)}`}
+        amount={Math.abs(safe)}
+        note={safe > 0 && `About ${formatPeso(Math.floor(safe / days))} a day for ${days === 1 ? "1 day" : `${days} days`}`}
+        facts={[
+          { label: "In your wallets", amount: balance },
+          { label: "Due", amount: due },
+          ...(buffer > 0 ? [{ label: "Buffer", amount: buffer }] : []),
+        ]}
+        onOpen={() => setOpen(true)}
+      />
       <Modal open={open} onClose={() => setOpen(false)} title={safe < 0 ? "Why you're short" : "How safe to spend works"}>
         <dl className="divide-y divide-border text-sm">
           <Row name="In your wallets" amount={formatPeso(balance)} />
@@ -102,6 +87,65 @@ export function SafeCard({
         </p>
       </Modal>
     </>
+  );
+}
+
+/** Looks like a bank card: teal, or red when short, and the same in light and dark. On tap, how it was worked out. */
+function BankCard({
+  short,
+  title,
+  amount,
+  note,
+  facts,
+  onOpen,
+}: {
+  short: boolean;
+  title: string;
+  amount: number;
+  note: React.ReactNode;
+  /** Along the bottom, where a card has its name and date. */
+  facts: { label: string; amount: number }[];
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={onOpen}
+      className={cn(
+        "press relative isolate grid gap-3 overflow-hidden rounded-2xl bg-linear-to-br p-5 text-left text-white shadow-lg ring-1 ring-inset ring-white/15 lg:p-7",
+        short ? "from-red-700 to-red-950" : "from-teal-700 to-teal-950",
+      )}
+    >
+      {/* The pocket from the logo, printed large and faint, running off the corner. */}
+      <svg viewBox="124 84 264 344" className="absolute -bottom-10 -right-6 -z-10 h-56 w-auto fill-white/[0.06] lg:h-72" aria-hidden>
+        <path d="M144 84H190a20 20 0 0 1 20 20V240H368a20 20 0 0 1 20 20V316a112 112 0 0 1-112 112H236A112 112 0 0 1 124 316V104a20 20 0 0 1 20-20Z" />
+        <path d="M232.5 220A76 76 0 1 1 375.5 220Z" />
+      </svg>
+      <span className="flex items-center justify-between gap-3">
+        <span aria-hidden>
+          <Logo className="h-6 lg:h-7" pocket="fill-white" />
+        </span>
+        <span className="shrink-0 text-xs font-medium underline underline-offset-2">See how</span>
+      </span>
+      <svg viewBox="0 0 40 30" className="h-7 w-auto lg:h-9" aria-hidden>
+        <rect width="40" height="30" rx="5" className="fill-coin" />
+        <path d="M0 10h13M0 20h13M27 10h13M27 20h13M13 0v30M27 0v30M13 15h14" fill="none" stroke="#000" strokeOpacity="0.35" strokeWidth="1.25" />
+      </svg>
+      <span className="grid gap-1">
+        <span className="text-sm">{title}</span>
+        <span className="text-4xl font-bold tracking-tight tabular lg:text-5xl">{formatPeso(amount)}</span>
+        {note && <span className="text-sm font-medium tabular">{note}</span>}
+      </span>
+      <span className="flex flex-wrap justify-between gap-x-6 gap-y-2">
+        {facts.map((f) => (
+          <span key={f.label} className="grid">
+            <span className="text-xs text-white/85">{f.label}</span>
+            <span className="text-sm font-semibold tabular">{formatPeso(f.amount)}</span>
+          </span>
+        ))}
+      </span>
+    </button>
   );
 }
 
@@ -147,31 +191,25 @@ function AheadCard({
 
   return (
     <>
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-        className={cn("press grid gap-1 rounded-xl p-4 text-left shadow-sm lg:p-6", short ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground")}
-      >
-        <span className="flex items-center justify-between gap-3 text-sm">
-          <span>{title}</span>
-          <span className="shrink-0 text-xs font-medium underline underline-offset-2">See how</span>
-        </span>
-        <span className="text-4xl font-bold tracking-tight tabular lg:text-5xl">{formatPeso(short ? -left : perDay)}</span>
-        <span className="text-sm font-medium tabular">
-          {short
+      <BankCard
+        short={short}
+        title={title}
+        amount={short ? -left : perDay}
+        note={
+          short
             ? "Even if every pay comes and you spend only on dues."
             : afterPay
               ? `Makes your money last through ${date}`
               : day === until
                 ? `Until your pay on ${date}`
-                : `Lasts until your pay on ${date}, when money is tightest`}
-        </span>
-        <span className="mt-1 text-xs tabular">
-          {formatPeso(balance)} in your wallets
-          {!short && day !== until && ` · ${formatPeso(perDay * wait)} of it to spend until ${formatDate(until)}`}
-        </span>
-      </button>
+                : `Lasts until your pay on ${date}, when money is tightest`
+        }
+        facts={[
+          { label: "In your wallets", amount: balance },
+          ...(!short && day !== until ? [{ label: `To spend until ${formatDate(until)}`, amount: perDay * wait }] : []),
+        ]}
+        onOpen={() => setOpen(true)}
+      />
       <Modal open={open} onClose={() => setOpen(false)} title={short ? `Why you're short on ${date}` : "How safe to spend works"}>
         <dl className="divide-y divide-border text-sm">
           <Row name="In your wallets" amount={formatPeso(balance)} />
@@ -240,8 +278,8 @@ function ProjectedCard({
 
   return (
     <>
-      <div className={cn("grid rounded-xl border-2 border-dashed bg-card shadow-sm", left < 0 ? "border-destructive" : "border-primary")}>
-        <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className="press grid gap-1 rounded-xl p-4 pb-2 text-left lg:p-6 lg:pb-3">
+      <div className={cn("grid rounded-2xl border-2 border-dashed bg-card shadow-sm", left < 0 ? "border-destructive" : "border-primary")}>
+        <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className="press grid gap-1 rounded-2xl p-4 pb-2 text-left lg:p-6 lg:pb-3">
           <span className="flex items-center justify-between gap-3 text-sm">
             <span>{title}</span>
             <span className="shrink-0 text-xs font-medium underline underline-offset-2">See how</span>
