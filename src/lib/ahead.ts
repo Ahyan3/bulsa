@@ -1,5 +1,5 @@
 import { salaryIn, type PayChange } from "./budget.ts";
-import { daysBetween, nextPayday } from "./dates.ts";
+import { addDays, daysBetween, nextPayday } from "./dates.ts";
 
 // What can be spent a day so the wallets also last through the tight days after the next payday. All amounts are
 // integer centavos.
@@ -125,4 +125,46 @@ export function lowPoint({ balance, pays, dues, today }: { balance: number; pays
     if (left < 0) short ??= { day, left };
   }
   return { low: low!, short };
+}
+
+export type ShortPlan = {
+  /** Extra money needed in all, on top of the pay already planned. 0 when what is there is enough. */
+  total: number;
+  /** When: one line per month where more is needed. `day` is the first day in it the money runs out. */
+  steps: { month: string; day: string; amount: number }[];
+  /** The last day counted. */
+  until: string;
+};
+
+/**
+ * Spending `daily` every day: how much extra money that takes, and by when. Counts days the same way as lookAhead, so
+ * nothing extra is needed for any amount up to its `perDay`. Money added once stays, so a later month only needs what
+ * is still missing after the earlier ones.
+ */
+export function shortPlan({ balance, pays, dues, today, daily }: { balance: number; pays: Dated[]; dues: Dated[]; today: string; daily: number }): ShortPlan {
+  // What each day adds to the wallets. Pay that lands on the day something is due can pay for it.
+  const change = new Map<string, number>();
+  const add = ({ date, amount }: Dated, sign: 1 | -1) => {
+    const day = date < today ? today : date;
+    change.set(day, (change.get(day) ?? 0) + sign * amount);
+  };
+  for (const p of pays) add(p, 1);
+  for (const d of dues) add(d, -1);
+  const until = [...change.keys()].reduce((a, b) => (b > a ? b : a), today);
+
+  let left = balance;
+  let total = 0;
+  const steps: ShortPlan["steps"] = [];
+  for (let day = today; day <= until; day = addDays(day, 1)) {
+    left += change.get(day) ?? 0;
+    // The last day only has to pay its dues, unless it is today.
+    if (day < until || day === today) left -= daily;
+    const extra = -left - total;
+    if (extra <= 0) continue;
+    total += extra;
+    const last = steps.at(-1);
+    if (last?.month === day.slice(0, 7)) last.amount += extra;
+    else steps.push({ month: day.slice(0, 7), day, amount: extra });
+  }
+  return { total, steps, until };
 }

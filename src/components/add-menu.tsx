@@ -28,7 +28,7 @@ const Plus = ({ className }: { className?: string }) => (
   </svg>
 );
 
-/** The + button: Spend, Money in and Transfer from anywhere on the page. `later`: pay-later apps that spending can go on. */
+/** The + button: Spend, Money in and Transfer from anywhere on the page. Offline there is no Transfer. `later`: pay-later apps that spending can go on. */
 export function AddMenu({ wallets, today, later }: { wallets: Wallet[]; today: string; later?: PayLater }) {
   const menu = useRef<HTMLDialogElement>(null);
   const [form, setForm] = useState<Action | null>(null);
@@ -52,9 +52,8 @@ export function AddMenu({ wallets, today, later }: { wallets: Wallet[]; today: s
         type="button"
         aria-haspopup="dialog"
         aria-label="Add spending, money in or a transfer"
-        disabled={offline}
         onClick={() => menu.current?.showModal()}
-        className={cn(CORNER, ROUND, "z-10 shadow-lg shadow-black/25 hover:brightness-110 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground")}
+        className={cn(CORNER, ROUND, "z-10 shadow-lg shadow-black/25 hover:brightness-110")}
       >
         <Plus />
       </button>
@@ -67,7 +66,7 @@ export function AddMenu({ wallets, today, later }: { wallets: Wallet[]; today: s
         className="add-menu fixed inset-0 m-0 h-full max-h-none w-full max-w-none bg-transparent p-0"
       >
         <div className={cn(CORNER, "grid justify-items-end gap-3")}>
-          {ACTIONS.filter((a) => a.key !== "transfer" || wallets.length > 1).map((a) => (
+          {ACTIONS.filter((a) => a.key !== "transfer" || (wallets.length > 1 && !offline)).map((a) => (
             <button key={a.key} type="button" onClick={() => pick(a.key)} className="add-item press flex items-center gap-3 pr-1">
               <span className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold text-foreground shadow-md">{a.label}</span>
               <span className="flex h-12 w-12 items-center justify-center rounded-full border border-border bg-card text-primary shadow-md">

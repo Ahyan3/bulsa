@@ -1,3 +1,5 @@
+"use client";
+
 import { ActionForm } from "@/components/action-form";
 import { ImageAutofill } from "@/components/image-autofill";
 import { PaidFrom } from "@/components/paid-from";
@@ -8,25 +10,29 @@ import type { PayLater } from "@/lib/paylater";
 import { EXPENSE_CATEGORIES, type Wallet } from "@/lib/types";
 import { centavosToInput } from "@/lib/money";
 import { recordCash, transfer } from "@/app/(app)/actions";
+import { useConnection, useToday } from "@/lib/connection";
+import { keepWaiting } from "@/lib/waiting-store";
 
 type Same = { amount?: number; note?: string | null };
 
-/** Log money spent or received. Changes the wallet balance, or adds an utang when paid with one of `later`. `amount`, `category` and `note` start it filled in. */
+/** Log money spent or received. Works offline too: then it waits on the device (src/lib/waiting.ts). Changes the wallet balance, or adds an utang when paid with one of `later`. `amount`, `category` and `note` start it filled in. */
 export function CashForm({
   wallets,
   type = "expense",
-  today,
+  today: serverToday,
   walletId,
   later,
   amount,
   category,
   note,
 }: { wallets: Wallet[]; type?: "expense" | "income"; today: string; walletId?: string; later?: PayLater; category?: string | null } & Same) {
+  const today = useToday(serverToday); // A saved copy of this screen can be days old.
+  const { offline } = useConnection();
   const picked = Math.max(EXPENSE_CATEGORIES.findIndex((c) => c.name === category), 0);
   return (
-    <ActionForm action={recordCash} resetOnSuccess success={type === "expense" ? "Spending logged" : "Income logged"} className="grid grid-cols-2 gap-3">
+    <ActionForm action={recordCash} resetOnSuccess success={type === "expense" ? "Spending logged" : "Income logged"} keep={(fd) => keepWaiting(fd, wallets)} className="grid grid-cols-2 gap-3">
       <input type="hidden" name="type" value={type} />
-      {type === "expense" && <ImageAutofill kind="expense" />}
+      {type === "expense" && !offline && <ImageAutofill kind="expense" />}
       <Label className="col-span-2">
         Amount (₱)
         <Input name="amount" inputMode="decimal" required defaultValue={amount && centavosToInput(amount)} placeholder="150.00" className="h-14 text-2xl font-semibold tabular md:text-2xl" />
@@ -53,7 +59,7 @@ export function CashForm({
           <Input name="category" defaultValue={category ?? ""} placeholder="Gift, sideline" />
         </Label>
       )}
-      {type === "expense" && later?.lenders.length ? (
+      {type === "expense" && later?.lenders.length && !offline ? (
         <PaidFrom wallets={wallets} later={later} today={today} walletId={walletId} className="col-span-2" />
       ) : (
         <WalletPicker wallets={wallets} label={type === "expense" ? "Paid from" : "Into"} defaultValue={walletId} className="col-span-2" />
@@ -63,7 +69,7 @@ export function CashForm({
         <div className="mt-2 grid grid-cols-2 gap-3">
           <Label>
             Date
-            <Input name="occurred_on" type="date" defaultValue={today} max={today} />
+            <Input key={today} name="occurred_on" type="date" defaultValue={today} max={today} />
           </Label>
           <Label>
             Note
@@ -71,6 +77,7 @@ export function CashForm({
           </Label>
         </div>
       </details>
+      {offline && <p className="col-span-2 text-xs text-muted-foreground">You&apos;re offline. This stays on your phone, and Bulsa saves it when you&apos;re back online.</p>}
       <SubmitButton className="col-span-2">{type === "expense" ? "Log spending" : "Log income"}</SubmitButton>
     </ActionForm>
   );

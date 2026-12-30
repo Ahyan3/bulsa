@@ -2,10 +2,12 @@ package com.ahyan3.bulsa;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -14,10 +16,12 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -34,10 +38,17 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/** Shows the Bulsa web app full screen, with sign-in links, screenshot upload, an offline page and due reminders. */
+/** Shows the Bulsa web app full screen, with sign-in links, screenshot upload, an offline page, due reminders and an app lock. */
 public final class MainActivity extends Activity {
     private static final int PICK_FILE = 1;
     private static final int ASK_NOTIFICATIONS = 2;
+    private static final int UNLOCK = 3;
+    private static final int LOCK_ON = 4;
+    private static final int LOCK_OFF = 5;
+
+    // Kept while Android keeps the app running, even when this screen is made again.
+    private static boolean unlocked;
+    private static long leftAt;
 
     private LinearLayout root;
     private WebView web;
@@ -46,13 +57,22 @@ public final class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private boolean failed;
     private boolean pageGone;
+    private View cover;
+    private TextView coverTitle;
+    private TextView coverText;
+    private boolean asking; // The phone's fingerprint or PIN screen is open.
+    private boolean asked; // It was closed without unlocking, so wait for a tap.
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         buildViews();
         setUpWebView();
-        setContentView(root);
+        FrameLayout shell = new FrameLayout(this);
+        shell.addView(root);
+        shell.addView(cover);
+        setContentView(shell);
+        hideInRecents();
         fitSystemBars();
         int night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         setDark(night == Configuration.UI_MODE_NIGHT_YES); // Until the page loads and says which it uses.
@@ -113,6 +133,31 @@ public final class MainActivity extends Activity {
 
         root.addView(frame, new LinearLayout.LayoutParams(-1, 0, 1));
         root.addView(paste, bar);
+
+        LinearLayout locked = new LinearLayout(this);
+        locked.setOrientation(LinearLayout.VERTICAL);
+        locked.setGravity(Gravity.CENTER);
+        locked.setPadding(dp(32), dp(32), dp(32), dp(32));
+        locked.setClickable(true); // Taps don't reach what is under it.
+        coverTitle = new TextView(this);
+        coverTitle.setText(R.string.locked_title);
+        coverTitle.setTextSize(20);
+        coverText = new TextView(this);
+        coverText.setText(R.string.locked_text);
+        coverText.setGravity(Gravity.CENTER);
+        coverText.setPadding(0, dp(8), 0, dp(24));
+        locked.addView(coverTitle, new LinearLayout.LayoutParams(-2, -2));
+        locked.addView(coverText, new LinearLayout.LayoutParams(-2, -2));
+        locked.addView(button(R.string.unlock, v -> askToUnlock(UNLOCK)), new LinearLayout.LayoutParams(-2, dp(48)));
+        locked.setVisibility(View.GONE);
+        cover = locked;
+        colorCover(getColor(R.color.background), getColor(R.color.foreground));
+    }
+
+    private void colorCover(int background, int text) {
+        cover.setBackgroundColor(background);
+        coverTitle.setTextColor(text);
+        coverText.setTextColor(text);
     }
 
     private void setUpWebView() {
@@ -121,7 +166,7 @@ public final class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " BulsaApp/1.2");
+        s.setUserAgentString(s.getUserAgentString() + " BulsaApp/1.4");
         CookieManager.getInstance().setAcceptCookie(true);
         web.addJavascriptInterface(new Bridge(), "BulsaApp");
         web.setWebViewClient(new Client());
@@ -144,6 +189,7 @@ public final class MainActivity extends Activity {
     private void setDark(boolean dark) {
         int color = Color.parseColor(dark ? "#0C0A09" : "#FAFAF9");
         root.setBackgroundColor(color);
+        colorCover(color, Color.parseColor(dark ? "#F5F5F4" : "#1C1917"));
         getWindow().setStatusBarColor(color);
         getWindow().setNavigationBarColor(color);
         if (Build.VERSION.SDK_INT >= 30) {
@@ -282,6 +328,15 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == UNLOCK || request == LOCK_ON || request == LOCK_OFF) {
+            asking = false;
+            if (result != RESULT_OK) return;
+            unlocked = true;
+            leftAt = 0;
+            if (request != UNLOCK) saveLock(request == LOCK_ON);
+            showLocked(false);
+            return;
+        }
         if (request != PICK_FILE || fileCallback == null) return;
         fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
         fileCallback = null;
@@ -294,6 +349,21 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> MainActivity.this.setDark(dark));
         }
 
+        /** "on", "off", or "none" when the phone itself has no screen lock. */
+        @JavascriptInterface
+        public String lockState() {
+            if (!getSystemService(KeyguardManager.class).isDeviceSecure()) return "none";
+            return lockOn() ? "on" : "off";
+        }
+
+        /** Takes a fingerprint or PIN first, so it works before it locks anything and only you can turn it off. */
+        @JavascriptInterface
+        public void setLock(boolean on) {
+            runOnUiThread(() -> {
+                if (Links.isApp(web.getUrl()) && !isLocked()) askToUnlock(on ? LOCK_ON : LOCK_OFF);
+            });
+        }
+
         @JavascriptInterface
         public void syncDues(String json) {
             runOnUiThread(() -> {
@@ -301,6 +371,83 @@ public final class MainActivity extends Activity {
                 if (ReminderReceiver.save(MainActivity.this, json) > 0) askForNotifications();
             });
         }
+    }
+
+    /* App lock ----------------------------------------------------------- */
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences("lock", MODE_PRIVATE);
+    }
+
+    /** Without a screen lock on the phone there is nothing to ask for, so the app opens. */
+    private boolean lockOn() {
+        return prefs().getBoolean("on", false) && getSystemService(KeyguardManager.class).isDeviceSecure();
+    }
+
+    private void saveLock(boolean on) {
+        prefs().edit().putBoolean("on", on).apply();
+        hideInRecents();
+        if (!pageGone) web.evaluateJavascript("window.dispatchEvent(new Event('bulsa-lock'))", null);
+    }
+
+    /** The list of recent apps shows a picture of each one. Before Android 13 this also stops screenshots. */
+    private void hideInRecents() {
+        boolean on = lockOn();
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!on);
+        else if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    }
+
+    private void showLocked(boolean locked) {
+        cover.setVisibility(locked ? View.VISIBLE : View.GONE);
+        // Hidden, not only covered: a screen reader or the keyboard could still reach it.
+        root.setVisibility(locked ? View.INVISIBLE : View.VISIBLE);
+    }
+
+    private boolean isLocked() {
+        return cover.getVisibility() == View.VISIBLE;
+    }
+
+    /** Opens the phone's own fingerprint or PIN screen. */
+    private void askToUnlock(int why) {
+        if (asking) return;
+        int title = why == LOCK_ON ? R.string.lock_on : why == LOCK_OFF ? R.string.lock_off : R.string.unlock_title;
+        Intent ask = getSystemService(KeyguardManager.class).createConfirmDeviceCredentialIntent(getString(title), null);
+        if (ask == null) { // The phone's screen lock was removed.
+            if (why == UNLOCK) showLocked(false);
+            return;
+        }
+        asking = asked = true;
+        try {
+            startActivityForResult(ask, why);
+        } catch (ActivityNotFoundException e) {
+            asking = false;
+            Toast.makeText(this, R.string.no_app, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (Lock.asks(lockOn(), unlocked, leftAt, SystemClock.elapsedRealtime())) {
+            unlocked = false;
+            showLocked(true);
+        } else if (!lockOn()) {
+            showLocked(false);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (isLocked() && !asked) askToUnlock(UNLOCK);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        leftAt = SystemClock.elapsedRealtime();
+        if (!asking) asked = false; // Coming back asks again.
     }
 
     /** Asks once there is something to remind about. Android stops showing this after two refusals. */
@@ -315,6 +462,10 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (isLocked()) {
+            moveTaskToBack(true);
+            return;
+        }
         if (pageGone || offline.getVisibility() == View.VISIBLE) {
             goBack();
             return;

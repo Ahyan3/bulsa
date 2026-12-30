@@ -51,6 +51,12 @@ public final class LogicTest {
                 new Dues.Due(LocalDate.of(2027, 1, 1), 9900, "BillEase")), today);
         eq("₱1,234.50 due tomorrow", m.title);
         eq("JuanHand: ₱50.00, late\nGLoan: ₱1,234.50, tomorrow\nBillEase: ₱99.00, in 2 days", m.text);
+
+        eq(false, Lock.asks(false, false, 0, 5));
+        eq(true, Lock.asks(true, false, 0, 5));
+        eq(false, Lock.asks(true, true, 0, 5));
+        eq(false, Lock.asks(true, true, 1000, 1000 + Lock.GRACE_MS - 1));
+        eq(true, Lock.asks(true, true, 1000, 1000 + Lock.GRACE_MS));
         System.out.println("Logic checks passed");
     }
 }

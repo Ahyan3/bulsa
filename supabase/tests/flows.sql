@@ -583,7 +583,7 @@ begin
     assert not has_table_privilege('anon', t.oid, 'select, insert, update, delete, truncate'), t.relname || ': open to anon';
     assert not has_table_privilege('authenticated', t.oid, 'truncate'), t.relname || ': can be truncated';
   end loop;
-  assert not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and ((prosecdef and proname not in ('use_ai_fill', 'delete_account')) or has_function_privilege('anon', oid, 'execute')) and proname not in ('due_reminders', 'take_reminder', 'return_reminder', 'due_backups', 'take_backup', 'return_backup')), 'function open to anon or skipping RLS';
+  assert not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and ((prosecdef and proname not in ('use_ai_fill', 'delete_account', 'email_status')) or has_function_privilege('anon', oid, 'execute')) and proname not in ('due_reminders', 'take_reminder', 'return_reminder', 'due_backups', 'take_backup', 'return_backup', 'note_email_check', 'note_email')), 'function open to anon or skipping RLS';
   assert not has_schema_privilege('authenticated', 'private', 'usage') and not has_schema_privilege('anon', 'private', 'usage'), 'private schema is open';
 end $$;
 
@@ -661,6 +661,58 @@ do $$ begin
 exception when insufficient_privilege then null;
 end $$;
 reset role;
+
+-- Whether emails still work: noted only with the key, and each person sees only their own.
+begin;
+update public.settings set email_reminders = true where user_id = '11111111-1111-1111-1111-111111111111';
+do $$
+declare k text := (select key from private.reminder_key); me uuid := '11111111-1111-1111-1111-111111111111'; fn text; r jsonb;
+begin
+  assert (select ok_on from private.email_check) = manila_today() and (select count(*) from private.email_check) = 1, 'fine at first';
+  update private.email_check set ok_on = manila_today() - 4;
+  perform set_config('request.jwt.claim.sub', '', true);
+  set local role anon;
+  foreach fn in array array['note_email_check(''x'', null)', format('note_email(null, %L, ''backup'', false)', me)] loop
+    begin
+      execute 'select ' || fn;
+      raise exception 'should not reach %', fn;
+    exception when others then assert sqlerrm = 'wrong key', fn || ': ' || sqlerrm;
+    end;
+  end loop;
+  begin
+    perform email_status();
+    raise exception 'should not reach';
+  exception when insufficient_privilege then null;
+  end;
+  perform note_email_check(k, 'password');
+  perform note_email(k, me, 'backup', false);
+  perform note_email(k, me, 'backup', false);
+  reset role;
+  perform set_config('request.jwt.claim.sub', me::text, true);
+  set local role authenticated;
+  r := email_status();
+  assert r = jsonb_build_object('reminders', true, 'backup', false, 'ok_on', manila_today() - 4, 'problem', 'password', 'reminder_failed', null, 'backup_failed', manila_today()), r::text;
+  reset role;
+  perform set_config('request.jwt.claim.sub', '55555555-5555-5555-5555-555555555555', true);
+  set local role authenticated;
+  assert email_status()->>'backup_failed' is null, 'not someone else''s';
+  begin
+    perform note_email_check(k, null);
+    raise exception 'should not reach';
+  exception when insufficient_privilege then null;
+  end;
+  reset role;
+  set local role anon;
+  perform note_email_check(k, null);
+  perform note_email(k, me, 'backup', true);
+  reset role;
+  perform set_config('request.jwt.claim.sub', me::text, true);
+  set local role authenticated;
+  r := email_status();
+  assert (r->>'ok_on')::date = manila_today() and r->>'problem' is null and r->>'backup_failed' is null, 'works again';
+  reset role;
+end $$;
+rollback;
 
 -- Weekly backup: only for those who turned it on, every 7 days, only with the key, and it can be imported again.
 begin;

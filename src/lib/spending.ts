@@ -1,3 +1,4 @@
+import { daysBetween } from "./dates.ts";
 import { EXPENSE_CATEGORIES } from "./types.ts";
 
 // Where the money goes: spending per category and month, against the limits set for a month. All amounts are integer centavos.
@@ -65,3 +66,13 @@ export function spendByMonth(rows: SpendRow[], limits: Limits, current: string):
 export type LimitState = "ok" | "near" | "over";
 /** Near: 80% or more is used. */
 export const limitState = (spent: number, limit: number): LimitState => (spent > limit ? "over" : spent * 5 >= limit * 4 ? "near" : "ok");
+
+/** What was spent a day lately, from the first entry to yesterday: today isn't over yet. Null until there are 3 days of it. */
+export function dailyAverage(rows: { amount_centavos: number; occurred_on: string }[], today: string): { perDay: number; from: string; days: number } | null {
+  const past = rows.filter((r) => r.occurred_on < today);
+  if (!past.length) return null;
+  const from = past.reduce((a, r) => (r.occurred_on < a ? r.occurred_on : a), today);
+  const days = daysBetween(from, today);
+  if (days < 3) return null;
+  return { perDay: Math.round(past.reduce((s, r) => s + r.amount_centavos, 0) / days), from, days };
+}
