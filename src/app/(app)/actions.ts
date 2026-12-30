@@ -5,10 +5,11 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { dbErrorText, FormError, must, passwordErrorText } from "@/lib/errors";
 import { formatPeso, parsePeso } from "@/lib/money";
-import { DEFAULT_LENDERS, EXPENSE_CATEGORIES, type Frequency, type ToastMessage } from "@/lib/types";
+import { DEFAULT_LENDERS, EXPENSE_CATEGORIES, FIX_ONLY, type Frequency, type ToastMessage } from "@/lib/types";
 import { WALLET_CHOICES } from "@/lib/brands";
-import { getActiveBills, getCategoryLimits, getSettings, getSpending, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
-import { monthLabel, monthsOverCap, suggestedAllowance, utangCap } from "@/lib/budget";
+import { getActiveBills, getCategoryLimits, getOutlook, getSettings, getSpending, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
+import { checkLoan, lowText } from "@/lib/borrow";
+import { monthLabel, suggestedAllowance, utangCap } from "@/lib/budget";
 import { billDueDay, billsInMonth } from "@/lib/bills";
 import { planInstallments } from "@/lib/schedule";
 import { isPayLater, LATER_PREFIX } from "@/lib/paylater";
@@ -101,8 +102,27 @@ export async function setWalletBalance(_prev: ActionState, fd: FormData): Promis
     const id = str(fd, "id");
     const balance = money(fd, "balance", "Balance", true);
     const supabase = await createClient();
-    check((await supabase.from("wallets").update({ balance_centavos: balance }).eq("id", id)).error);
+    // Copies of the page from before this was asked don't send `was`.
+    const was = str(fd, "was") ? Number(str(fd, "was")) : balance;
+    if (!Number.isSafeInteger(was)) throw new FormError("Refresh the page, then update it again.");
+    const what = str(fd, "what_for");
+    if (balance >= was || what === FIX_ONLY) {
+      check((await supabase.from("wallets").update({ balance_centavos: balance }).eq("id", id)).error);
+      return refresh();
+    }
+    if (!EXPENSE_CATEGORIES.some((c) => c.name === what)) throw new FormError(`Pick what the ${formatPeso(was - balance)} was for`);
+    const { error } = await supabase.rpc("spend_down_to", {
+      p_request_id: requestId(fd),
+      p_wallet_id: id,
+      p_was: was,
+      p_balance: balance,
+      p_category: what,
+      p_note: str(fd, "note"),
+    });
+    // When the balance moved since the page was opened, this also brings the new one to the screen.
     refresh();
+    check(error);
+    return { text: `${formatPeso(was - balance)} logged as ${what}`, detail: await limitText(supabase, what, manilaToday()) };
   });
 }
 
@@ -139,15 +159,19 @@ export async function addLender(_prev: ActionState, fd: FormData): Promise<Actio
   });
 }
 
-/** Salary cap: stops if new dues push a month's utang over it, unless "Add anyway" is ticked. */
-async function checkCap(supabase: Supabase, fd: FormData, planned: { due_date: string; amount_centavos: number }[]) {
-  const settings = await getSettings(supabase);
-  if (settings.monthly_salary_centavos <= 0 || str(fd, "over_cap_ok") === "on") return;
-  const adds = new Set(planned.map((p) => p.due_date.slice(0, 7)));
-  const over = monthsOverCap([...(await getUpcomingDues(supabase)), ...planned], utangCap(settings)).filter((m) => adds.has(m.month));
-  if (!over.length) return;
+/** Stops if a loan would leave the wallets short or go over the utang cap, unless "Add anyway" is ticked. */
+async function confirmLoan(supabase: Supabase, fd: FormData, planned: { due_date: string; amount_centavos: number }[]) {
+  if (str(fd, "over_cap_ok") === "on") return;
+  const [settings, outlook] = await Promise.all([getSettings(supabase), getOutlook(supabase)]);
+  const cap = utangCap(settings);
+  const { impact, short, overCap } = checkLoan(outlook, planned.map((p) => ({ date: p.due_date, amount: p.amount_centavos })), cap, manilaToday());
+  if (!short && !overCap) return;
+  // The form shows the same warning with its box. If its numbers were old, this renews them.
+  refresh();
   throw new FormError(
-    `This puts your utang in ${monthLabel(over[0].month)} at ${formatPeso(over[0].total)}, over your cap of ${formatPeso(utangCap(settings))} (${settings.utang_cap_percent}% of salary). Tick "Add anyway" to save it.`,
+    short && impact
+      ? `${lowText(impact.after, true)} Tick "Add anyway" to save it.`
+      : `This puts your utang in ${monthLabel(overCap!.month)} at ${formatPeso(overCap!.total)}, over your cap of ${formatPeso(cap)} (${settings.utang_cap_percent}% of salary). Tick "Add anyway" to save it.`,
   );
 }
 
@@ -169,7 +193,7 @@ export async function createUtang(_prev: ActionState, fd: FormData): Promise<Act
 
     const supabase = await createClient();
 
-    await checkCap(supabase, fd, planInstallments(total, count, frequency as Frequency, firstDue));
+    await confirmLoan(supabase, fd, planInstallments(total, count, frequency as Frequency, firstDue));
 
     // One bill a month per lender, so a monthly plan goes on top of the bills already there. Plans paid every
     // 15 or 30 days stay on their own.
@@ -474,7 +498,7 @@ export async function addLoan(_prev: ActionState, fd: FormData): Promise<ActionS
     const supabase = await createClient();
     const lender = must(await supabase.from("lenders").select("id,name").eq("id", str(fd, "lender_id")).maybeSingle());
     if (!lender) throw new FormError("This lender is gone. Refresh the page.");
-    await checkCap(supabase, fd, planInstallments(total, count, "monthly", firstDue));
+    await confirmLoan(supabase, fd, planInstallments(total, count, "monthly", firstDue));
     check(
       (
         await supabase.rpc("add_loan", {

@@ -145,5 +145,8 @@ export const EXPENSE_CATEGORIES = [
   { name: "Other", emoji: "✨" },
 ];
 
+/** Answer to what a lower balance was for, when it wasn't spending. */
+export const FIX_ONLY = "fix";
+
 /** What the pop-up says after something is saved. `party` adds confetti. */
 export type ToastMessage = { text: string; detail?: string; party?: boolean };

@@ -61,15 +61,15 @@ export default async function ProfilePage() {
       <div className="contents lg:grid lg:grid-cols-1 lg:gap-6">
       {salary > 0 && (
         <Card className="grid gap-3">
-          <CardTitle>This month with your salary cap</CardTitle>
+          <CardTitle>This month with your salary</CardTitle>
           <div className="grid gap-1">
             <div className="flex flex-wrap justify-between gap-x-3 text-sm">
               <span>Utang due in {new Intl.DateTimeFormat("en-PH", { month: "long", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`))}</span>
-              <span className={`tabular font-medium ${thisMonthDues > cap ? "text-destructive" : ""}`}>
-                {formatPeso(thisMonthDues)} / {formatPeso(cap)}
+              <span className={`tabular font-medium ${cap > 0 && thisMonthDues > cap ? "text-destructive" : ""}`}>
+                {formatPeso(thisMonthDues)}{cap > 0 && ` / ${formatPeso(cap)}`}
               </span>
             </div>
-            <Progress value={cap > 0 ? (thisMonthDues / cap) * 100 : 100} over />
+            {cap > 0 && <Progress value={(thisMonthDues / cap) * 100} over />}
           </div>
           <dl className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-3">
             <div>
@@ -90,13 +90,15 @@ export default async function ProfilePage() {
               <dt className="text-xs text-muted-foreground">Suggested allowance ({payouts}× a month)</dt>
               <dd className="tabular font-medium">{formatPeso(perPayout)}</dd>
             </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Room to borrow per month</dt>
-              <dd className="tabular font-medium">{formatPeso(room)}</dd>
-            </div>
+            {cap > 0 && (
+              <div>
+                <dt className="text-xs text-muted-foreground">Room to borrow per month</dt>
+                <dd className="tabular font-medium">{formatPeso(room)}</dd>
+              </div>
+            )}
           </dl>
           <p className="text-xs text-muted-foreground">
-            Allowances set to <b>Auto</b> on the <Link href="/allowance" className="text-primary underline">Allowance</Link> page get the suggested amount. Bulsa asks before saving new utang that goes over the cap.
+            Allowances set to <b>Auto</b> on the <Link href="/allowance" className="text-primary underline">Allowance</Link> page get the suggested amount. Bulsa asks before saving a loan that would leave you short{cap > 0 && " or goes over the cap"}.
           </p>
         </Card>
       )}
@@ -110,7 +112,7 @@ export default async function ProfilePage() {
           <Label className="col-span-2">
             Monthly salary / income (₱)
             <Input name="salary" inputMode="decimal" required defaultValue={centavosToInput(salary)} className="tabular" />
-            <span className="text-xs font-normal text-muted-foreground">Cap and savings are a share of this. Set to 0 to turn the cap off.</span>
+            <span className="text-xs font-normal text-muted-foreground">Cap and savings are a share of this. A cap of 0% means no cap.</span>
           </Label>
           <Label>
             Utang cap (%)

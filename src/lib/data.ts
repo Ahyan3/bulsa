@@ -2,11 +2,15 @@ import { ACTIVITY_COLUMNS, type ActivityRow } from "@/lib/activity";
 import type { createClient } from "@/lib/supabase/server";
 import { must } from "@/lib/errors";
 import { utangCap, type BudgetSettings, type Due, type PayChange } from "@/lib/budget";
+import type { Outlook } from "@/lib/borrow";
 import { manilaToday } from "@/lib/dates";
 import type { LenderCredit } from "@/lib/credit";
 import { payLaterOptions, type PayLater } from "@/lib/paylater";
 import { readLimits, type Limits, type SpendRow } from "@/lib/spending";
 import type { Bill } from "@/lib/types";
+
+/** What PaySchedule needs. */
+export const PAY_COLUMNS = "amount_centavos,schedule_days,next_date,auto_amount,next_amount_centavos,next_amount_from";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
@@ -67,24 +71,40 @@ export function payoutsPerMonth(schedules: { schedule_days: number[] }[]) {
   return schedules.reduce((n, a) => n + a.schedule_days.length, 0);
 }
 
+/** The money ahead: what is in the wallets, the pay coming in, and everything due. */
+export async function getOutlook(supabase: Client): Promise<Outlook> {
+  const [wallets, allowances, dues, bills, settings] = await Promise.all([
+    supabase.from("wallets").select("balance_centavos").eq("archived", false),
+    supabase.from("allowances").select(PAY_COLUMNS),
+    getUpcomingDues(supabase),
+    getActiveBills(supabase),
+    getSettings(supabase),
+  ]);
+  return {
+    balance: (must(wallets) ?? []).reduce((s, w) => s + w.balance_centavos, 0),
+    buffer: settings.savings_buffer_centavos,
+    salary: settings.monthly_salary_centavos,
+    change: settings.pay_change,
+    allowances: must(allowances) ?? [],
+    dues,
+    bills,
+  };
+}
+
 /** SPayLater and TikTok PayLater as ways to pay, or any one lender, with the credit left and what each month already owes. */
 export async function getPayLater(supabase: Client, today: string, lenderId?: string): Promise<PayLater> {
-  const [lenders, utangs, lines, dues, bills, settings] = await Promise.all([
+  const [lenders, utangs, lines, outlook, settings] = await Promise.all([
     supabase.from("lenders").select("id,name,kind,credit_limit_centavos"),
     supabase.from("utangs").select("lender_id,installments(amount_centavos,status,due_date)"),
     supabase.from("credit_lines").select("lender_id,limit_centavos,balance_centavos").eq("archived", false),
-    getUpcomingDues(supabase),
-    getActiveBills(supabase),
+    getOutlook(supabase),
     getSettings(supabase),
   ]);
   return payLaterOptions({
     lenders: (must(lenders) ?? []) as LenderCredit[],
     utangs: must(utangs) ?? [],
     lines: must(lines) ?? [],
-    dues,
-    bills,
-    salary: settings.monthly_salary_centavos,
-    payChange: settings.pay_change,
+    outlook,
     cap: utangCap(settings),
     today,
     lenderId,

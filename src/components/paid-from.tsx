@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { addLoan, addPurchase } from "@/app/(app)/actions";
 import { ActionForm } from "@/components/action-form";
 import { Choices } from "@/components/choices";
+import { LoanCheck, LoanImpact, planDates } from "@/components/loan-check";
 import { SubmitButton } from "@/components/submit-button";
 import { Input, Label } from "@/components/ui/input";
 import { WalletPicker } from "@/components/wallet-picker";
 import { monthLabel, salaryIn } from "@/lib/budget";
+import { checkLoan } from "@/lib/borrow";
 import { formatPeso, parsePeso } from "@/lib/money";
 import { firstLaterDue, LATER_PREFIX, type PayLater, type PayLaterLender } from "@/lib/paylater";
 import { planInstallments } from "@/lib/schedule";
@@ -65,12 +67,12 @@ export function PaidFrom({ wallets, later, today, walletId, className }: { walle
           detail: l.available == null ? "Pay later" : `${formatPeso(l.available)} credit`,
         }))}
       />
-      {lender && <LaterFields key={lender.id} lender={lender} later={later} draft={draft} />}
+      {lender && <LaterFields key={lender.id} lender={lender} later={later} draft={draft} today={today} />}
     </div>
   );
 }
 
-function LaterFields({ lender, later, draft, loan }: { lender: PayLaterLender; later: PayLater; draft: Draft; loan?: boolean }) {
+function LaterFields({ lender, later, draft, today, loan }: { lender: PayLaterLender; later: PayLater; draft: Draft; today: string; loan?: boolean }) {
   // Follows the purchase date until it's changed by hand.
   const [picked, setPicked] = useState<string | null>(null);
   const firstDue = picked ?? firstLaterDue(draft.on, lender.dueDay);
@@ -82,9 +84,11 @@ function LaterFields({ lender, later, draft, loan }: { lender: PayLaterLender; l
     return { month, dues: (later.months[month] ?? 0) + p.amount_centavos };
   });
   // The month to warn about: the first one over the salary, or else the first one.
-  const over = later.salary > 0 ? months.find((m) => m.dues > salaryIn(m.month, later.salary, later.payChange)) : undefined;
+  const over = later.outlook.salary > 0 ? months.find((m) => m.dues > salaryIn(m.month, later.outlook.salary, later.outlook.change)) : undefined;
   const shown = over ?? months[0];
-  const salary = shown ? salaryIn(shown.month, later.salary, later.payChange) : later.salary;
+  // How low the wallets go says more than the salary does, so with that known, this part is only the numbers.
+  const { impact } = checkLoan(later.outlook, planDates(plan), 0, today);
+  const salary = shown ? salaryIn(shown.month, later.outlook.salary, later.outlook.change) : later.outlook.salary;
 
   return (
     <div className="grid grid-cols-2 gap-3 rounded-xl border border-border p-3">
@@ -105,7 +109,7 @@ function LaterFields({ lender, later, draft, loan }: { lender: PayLaterLender; l
         <Input name="later_first_due" type="date" required min={draft.on} value={firstDue} onChange={(e) => setPicked(e.target.value)} className="px-2" />
       </Label>
       {shown && (
-        <div aria-live="polite" className={cn("col-span-2 grid gap-1 rounded-lg p-2.5 text-sm", over ? "bg-destructive/10 text-destructive" : "bg-muted")}>
+        <div aria-live="polite" className={cn("col-span-2 grid gap-1 rounded-lg p-2.5 text-sm", over && !impact ? "bg-destructive/10 text-destructive" : "bg-muted")}>
           <p className="font-medium">Your {lender.name} bills become</p>
           <ul className="grid gap-0.5">
             {plan.slice(0, 3).map((p) => {
@@ -130,6 +134,15 @@ function LaterFields({ lender, later, draft, loan }: { lender: PayLaterLender; l
                 : "."}
           </p>
         </div>
+      )}
+      {loan ? (
+        <LoanCheck outlook={later.outlook} plan={plan} cap={later.cap} today={today} />
+      ) : (
+        impact && (
+          <div aria-live="polite" className="col-span-2">
+            <LoanImpact impact={impact} />
+          </div>
+        )
       )}
       {lender.available != null && total > lender.available && (
         <p className="col-span-2 text-sm text-destructive">That is more than the {formatPeso(lender.available)} credit left in {lender.name}.</p>
@@ -163,7 +176,7 @@ export function PurchaseForm({ lender, later, today }: { lender: PayLaterLender;
           <Input name="occurred_on" type="date" required defaultValue={today} max={today} className="px-2" />
         </Label>
         <div className="col-span-2">
-          <LaterFields lender={lender} later={later} draft={draft} />
+          <LaterFields lender={lender} later={later} draft={draft} today={today} />
         </div>
         <label className="col-span-2 flex items-center gap-2 text-sm">
           <input type="checkbox" name="log" defaultChecked className="h-5 w-5 shrink-0 accent-[var(--primary)]" />
@@ -193,18 +206,12 @@ export function LoanForm({ lender, later, wallets, today }: { lender: PayLaterLe
         </Label>
         <WalletPicker wallets={wallets} label="Where did the money go" placeholder="Choose…" none="Don't change a wallet" className="col-span-2" />
         <div className="col-span-2">
-          <LaterFields lender={lender} later={later} draft={draft} loan />
+          <LaterFields lender={lender} later={later} draft={draft} today={today} loan />
         </div>
         <Label className="col-span-2">
           What is it for
           <Input name="note" maxLength={100} placeholder="Optional" />
         </Label>
-        {later.cap > 0 && (
-          <label className="col-span-2 flex items-center gap-2 text-sm">
-            <input type="checkbox" name="over_cap_ok" className="h-5 w-5 shrink-0 accent-[var(--primary)]" />
-            Add anyway if it goes over my {formatPeso(later.cap)} monthly cap
-          </label>
-        )}
         <SubmitButton className="col-span-2">Add to bills</SubmitButton>
       </div>
     </ActionForm>

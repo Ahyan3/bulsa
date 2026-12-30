@@ -97,3 +97,32 @@ export function lookAhead({ balance, pays, dues, today }: { balance: number; pay
   }
   return best;
 }
+
+type Point = { day: string; left: number };
+export type LowPoint = {
+  /** The day the wallets have the least, at the end of that day. */
+  low: Point;
+  /** The first day they go below zero. */
+  short: Point | null;
+};
+
+/** How low the wallets go if nothing is spent except the dues. Counts days the same way as lookAhead. */
+export function lowPoint({ balance, pays, dues, today }: { balance: number; pays: Dated[]; dues: Dated[]; today: string }): LowPoint {
+  const days = new Map<string, number>([[today, 0]]);
+  const add = (date: string, amount: number) => {
+    const day = date < today ? today : date;
+    days.set(day, (days.get(day) ?? 0) + amount);
+  };
+  for (const p of pays) add(p.date, p.amount);
+  for (const d of dues) add(d.date, -d.amount);
+
+  let left = balance;
+  let low: Point | null = null;
+  let short: Point | null = null;
+  for (const [day, change] of [...days].sort(([a], [b]) => a.localeCompare(b))) {
+    left += change;
+    if (!low || left < low.left) low = { day, left };
+    if (left < 0) short ??= { day, left };
+  }
+  return { low: low!, short };
+}
