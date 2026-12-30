@@ -34,4 +34,6 @@ test("every table is in the download", () => {
 test("the import script knows the same tables, in the same order", () => {
   const list = /v_tables constant text\[\] := array\[([^\]]+)\]/.exec(read("supabase/migrations/20261224010000_import_data.sql"))![1];
   assert.deepEqual([...list.matchAll(/'(\w+)'/g)].map((m) => m[1]), [...EXPORT_TABLES]);
+  const mailed = /v_tables constant text\[\] := array\[([^\]]+)\]/.exec(read("supabase/migrations/20261230100000_weekly_backup.sql"))![1];
+  assert.equal(mailed, list, "the emailed backup");
 });

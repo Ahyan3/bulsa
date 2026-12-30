@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getAllActivity, getPayLater } from "@/lib/data";
 import { matches, searchWords } from "@/lib/search";
 import { formatPeso } from "@/lib/money";
+import { spendCategory } from "@/lib/spending";
 import { addDays, formatDate, manilaToday, now } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -42,7 +43,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
           .limit(show)
           .then((res) => (must(res) ?? []) as unknown as ActivityRow[]),
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").order("created_at"),
-    supabase.from("transactions").select("type,amount_centavos,category").gte("occurred_on", monthStart).in("type", ["expense", "income", "payment"]),
+    supabase.from("transactions").select("type,amount_centavos,category,spend_as").gte("occurred_on", monthStart).in("type", ["expense", "income", "payment"]),
     getPayLater(supabase, today),
   ]);
   const allWallets = (must(walletRes) ?? []) as Wallet[];
@@ -51,7 +52,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
   const found = searching ? loaded.filter((t) => matches(t, Object.values(activityText(t, walletById)).join(" "), words)) : loaded;
   const txs = found.slice(0, show);
   const month = must(monthRes) ?? [];
-  const kind = (m: { type: string; category: string | null }) => (m.type === "payment" && m.category === "bill" ? "bill" : m.type);
+  const kind = (m: { type: string; category: string | null; spend_as: string | null }) => (spendCategory(m) != null ? "expense" : m.type === "payment" && m.category === "bill" ? "bill" : m.type);
   const sum = (t: string) => month.filter((m) => kind(m) === t).reduce((s, m) => s + m.amount_centavos, 0);
   const total = (types: string[]) => found.filter((t) => types.includes(t.type)).reduce((s, t) => s + t.amount_centavos, 0);
   const totals = [["out", total(["expense", "payment"])], ["in", total(["income"])]] as const;

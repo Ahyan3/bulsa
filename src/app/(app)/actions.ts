@@ -730,7 +730,9 @@ function billFields(fd: FormData) {
   if (!Number.isInteger(made) || made < 0) throw new FormError("Already paid: enter 0 or more");
   if (total != null && made > total) throw new FormError("Already paid can't be more than the number of payments");
   const next = date(fd, "next_due_date", "Next due date");
-  return { name, amount_centavos: amount, interval_months: byDay ? 1 : every, interval_days: byDay ? every : null, payments_total: total, payments_made: made, next_due_date: next };
+  const as = str(fd, "spend_as");
+  if (as && !EXPENSE_CATEGORIES.some((c) => c.name === as)) throw new FormError("Pick a category from the list");
+  return { name, spend_as: as || null, amount_centavos: amount, interval_months: byDay ? 1 : every, interval_days: byDay ? every : null, payments_total: total, payments_made: made, next_due_date: next };
 }
 
 /** The answer to "Always due on the last day of the month", or null when it wasn't asked. */
@@ -789,13 +791,14 @@ export async function payBill(_prev: ActionState, fd: FormData): Promise<ActionS
     );
     refresh();
     // The payment is saved. A failed read only means a plainer message.
-    const { data } = await supabase.from("bills").select("name,next_due_date,payments_total,payments_made").eq("id", id).maybeSingle();
+    const { data } = await supabase.from("bills").select("name,next_due_date,payments_total,payments_made,spend_as").eq("id", id).maybeSingle();
     if (!data) return;
+    const limit = data.spend_as ? await limitText(supabase, data.spend_as, str(fd, "paid_on") || manilaToday()) : undefined;
     if (data.payments_total != null && data.payments_made >= data.payments_total)
       return { text: `${data.name} is fully paid!`, detail: "That was the last payment.", party: true };
     return {
       text: `Paid ${formatPeso(amount)} for ${data.name}`,
-      detail: `${data.payments_total != null ? `${data.payments_made} of ${data.payments_total} paid · ` : ""}next ${formatDate(data.next_due_date)}`,
+      detail: `${data.payments_total != null ? `${data.payments_made} of ${data.payments_total} paid · ` : ""}next ${formatDate(data.next_due_date)}${limit ? `. ${limit}` : ""}`,
     };
   });
 }
@@ -891,6 +894,19 @@ export async function setEmailReminders(_prev: ActionState, fd: FormData): Promi
     check((await supabase.from("settings").upsert({ user_id: userId, email_reminders: on, updated_at: new Date().toISOString() })).error);
     refresh();
     return on ? { text: "Email reminders are on", detail: "They come around 9 AM when something is due." } : { text: "Email reminders are off" };
+  });
+}
+
+export async function setEmailBackup(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const on = str(fd, "on") === "yes";
+    const supabase = await createClient();
+    const { data } = await supabase.auth.getClaims();
+    const userId = data?.claims?.sub;
+    if (!userId) throw new FormError("You've been signed out. Sign in again.");
+    check((await supabase.from("settings").upsert({ user_id: userId, email_backup: on, updated_at: new Date().toISOString() })).error);
+    refresh();
+    return on ? { text: "Weekly backup is on", detail: "It comes around 9 AM, then every 7 days." } : { text: "Weekly backup is off" };
   });
 }
 

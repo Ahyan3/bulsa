@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { manilaToday } from "@/lib/dates";
+import { backupFile } from "@/lib/export";
 import { readAll } from "@/lib/read-all";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,7 +14,7 @@ export async function GET() {
   if (!tables) return new NextResponse("Couldn't get all your data. Go back and try again.", { status: 502 });
 
   const today = manilaToday();
-  const file = new Blob([JSON.stringify({ app: "Bulsa", exported_on: today, amounts: "PHP centavos", tables }, null, 2)]);
+  const file = new Blob([backupFile(tables, today)]);
   // As a stream: Vercel cuts off other answers at 4.5 MB, a few thousand entries.
   return new NextResponse(file.stream(), {
     headers: {

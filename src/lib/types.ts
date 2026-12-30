@@ -113,6 +113,8 @@ export type Bill = {
   next_due_date: string;
   payments_total: number | null;
   payments_made: number;
+  /** The spending category its payments count under. Null: just a bill. */
+  spend_as?: string | null;
 };
 
 export type TxType = "income" | "expense" | "payment" | "transfer";
@@ -124,6 +126,8 @@ export type Transaction = {
   type: TxType;
   amount_centavos: number;
   category: string | null;
+  /** A bill payment that counts as spending, and under which category. */
+  spend_as?: string | null;
   installment_id: string | null;
   credit_line_id: string | null;
   bill_id: string | null;

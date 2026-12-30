@@ -22,6 +22,13 @@ test("utang and bill payments are not spending", () => {
   assert.deepEqual([m.total, m.bills, m.utang], [40, 500, 900]);
 });
 
+test("a bill with a category is spending there, and not counted twice", () => {
+  const load = { ...row("2026-12-05", "bill", 9900, "payment"), spend_as: "Load & internet" };
+  const [m] = spendByMonth([load, row("2026-12-06", "Load & internet", 5000), row("2026-12-07", "bill", 500, "payment")], { "Load & internet": 20000 }, "2026-12");
+  assert.deepEqual([m.total, m.bills, m.utang], [14900, 500, 0]);
+  assert.deepEqual(m.categories.map((c) => [c.name, c.total, c.limit]), [["Load & internet", 14900, 20000]]);
+});
+
 test("this month is always there, and a limit shows before anything is spent", () => {
   const [m] = spendByMonth([], { Food: 300000 }, "2026-12");
   assert.deepEqual(m.categories.map((c) => [c.name, c.total, c.share, c.limit]), [["Food", 0, 0, 300000]]);

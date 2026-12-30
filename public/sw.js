@@ -8,8 +8,12 @@ const MAIN = ["/", "/wallets", "/utang", "/utang/plan", "/bills", "/activity", "
 const PAGE = /^\/(?:utang(?:\/[\w-]+)?|bills|wallets|activity(?:\/spending)?|allowance|profile)?$/;
 const FRESH_MS = 5 * 60 * 1000;
 const SLOW_MS = 4000;
+const LOST_MS = 30 * 1000;
 
 let epoch = 0; // Goes up when copies are cleared, so a save that is still running can't put them back.
+let lostUntil = 0; // Nothing got through just now. Until then a saved screen opens right away.
+let waitFrom = 0; // When the oldest request still waiting for an answer began.
+let lastTab = 0;
 let saving = null;
 let again = false;
 
@@ -41,12 +45,15 @@ self.addEventListener("message", (e) => {
 
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (url.origin !== self.location.origin || url.searchParams.has("ping")) return;
+  if (url.origin !== self.location.origin) return;
+  if (url.searchParams.has("ping")) return e.respondWith(reach(e.request));
   // Signing out, or in as someone else: the copies are no longer theirs to see.
   if (url.pathname.startsWith("/auth/")) return e.waitUntil(clear());
   if (e.request.method !== "GET") return;
   if (e.request.mode === "navigate") {
-    if (PAGE.test(url.pathname) && !url.search) e.respondWith(openPage(e, url.pathname));
+    if (PAGE.test(url.pathname)) e.respondWith(openPage(e, url.pathname, !url.search));
+  } else if (isTab(e.request, url)) {
+    e.respondWith(openTab(e.request, url.pathname));
   } else if (url.pathname.startsWith("/_next/static/")) {
     e.respondWith(savedFile(url.pathname).then((hit) => hit ?? fetch(e.request)));
   } else if (/\.(?:png|svg|ico)$/.test(url.pathname)) {
@@ -57,16 +64,57 @@ self.addEventListener("fetch", (e) => {
 const savedFile = async (path) => (await caches.open(FILES)).match(path, { ignoreSearch: true });
 const savedPage = async (path) => (await caches.open(PAGES)).match(path);
 
-async function openPage(e, path) {
+const lost = () => !self.navigator.onLine || Date.now() < lostUntil;
+
+/** Asks the network. Any answer means it is back. */
+async function reach(request) {
+  const res = await fetch(request);
+  lostUntil = waitFrom = 0;
+  return res;
+}
+
+/**
+ * The answer, or undefined after 4 seconds without any: a phone can show signal while nothing gets through, like when
+ * load runs out. Tapping more tabs in that time doesn't start the 4 seconds again.
+ */
+async function inTime(network) {
+  waitFrom ||= Date.now();
+  let timer;
+  const slow = new Promise((r) => (timer = setTimeout(r, Math.max(waitFrom + SLOW_MS - Date.now(), 0))));
+  const res = await Promise.race([network, slow]).finally(() => clearTimeout(timer));
+  if (!res) lostUntil = Date.now() + LOST_MS;
+  waitFrom = 0;
+  return res;
+}
+
+/** Tapping a tab only asks for that screen's data. Getting ready for a tap, and refreshing the screen you are on, don't count. */
+function isTab(request, url) {
+  if (!request.headers.get("rsc") || request.headers.get("next-router-prefetch") || !PAGE.test(url.pathname)) return false;
+  if ([...url.searchParams.keys()].some((k) => k !== "_rsc")) return false;
+  return !request.referrer || new URL(request.referrer).pathname !== url.pathname;
+}
+
+/** An error makes Next.js open the screen as a whole page instead, and openPage has the copy. Waiting would show a loading screen forever. */
+async function openTab(request, path) {
+  const mine = ++lastTab;
+  if (!(await savedPage(path))) return reach(request);
+  if (lost()) return Response.error();
+  const network = reach(request).catch(() => Response.error());
+  const res = await inTime(network);
+  // Another tab was tapped after this one: that one opens, not this one.
+  return res ?? (mine === lastTab ? Response.error() : network);
+}
+
+/** `plain`: nothing after a "?" in the address. A search is never saved, but without internet its screen still opens. */
+async function openPage(e, path, plain) {
   const mine = epoch;
-  const network = fetch(e.request);
+  const network = reach(e.request);
   // Every screen opened online is saved right then, even if the app is closed a moment later.
-  e.waitUntil(network.then((res) => (res.ok ? keepPage(path, res.clone(), mine, new Set()) : false)).catch(() => {}));
+  e.waitUntil(network.then((res) => (res.ok && plain ? keepPage(path, res.clone(), mine, new Set()) : false)).catch(() => {}));
   try {
     const copy = await savedPage(path);
-    if (copy && !self.navigator.onLine) return copy;
-    // A phone can show signal while nothing gets through. Don't wait forever when there is a copy.
-    const first = await (copy ? Promise.race([network, new Promise((r) => setTimeout(r, SLOW_MS))]) : network);
+    if (copy && lost()) return copy;
+    const first = await (copy ? inTime(network) : network);
     return first && first.status < 500 ? first : (copy ?? first);
   } catch {
     return (await savedPage(path)) ?? notSaved();
