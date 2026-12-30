@@ -9,7 +9,7 @@ import { centavosToInput } from "@/lib/money";
 import type { PayLater } from "@/lib/paylater";
 import type { Wallet } from "@/lib/types";
 
-const ICON = {
+export const ICON = {
   spend: "M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6",
   income: "M12 4v11M7.5 10.5 12 15l4.5-4.5M4 20h16",
   transfer: "M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4",

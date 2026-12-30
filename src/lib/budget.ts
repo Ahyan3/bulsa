@@ -75,3 +75,10 @@ export function monthLabel(month: string) {
     new Date(`${month}-01T00:00:00Z`),
   );
 }
+
+/** Utang still to pay this month, late ones included. With nothing left this month, the next month that has some. */
+export function utangNow(dues: Due[], month: string): { month: string; amount: number } {
+  const inMonth = (d: Due) => (d.due_date.slice(0, 7) < month ? month : d.due_date.slice(0, 7));
+  const shown = dues.map(inMonth).sort()[0] ?? month;
+  return { month: shown, amount: dues.filter((d) => inMonth(d) === shown).reduce((s, d) => s + d.amount_centavos, 0) };
+}

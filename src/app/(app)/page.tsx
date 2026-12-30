@@ -17,14 +17,14 @@ import type { Allowance, CreditLine, Wallet } from "@/lib/types";
 import { ActivityLine } from "@/components/activity-line";
 import { MonthPager } from "@/components/month-pager";
 import { MonthDues } from "@/components/month-dues";
-import { QuickActions } from "@/components/quick-actions";
+import { AddMenu } from "@/components/add-menu";
 import { SafeCard, type SafeLine } from "@/components/safe-card";
 import { RelativeDue } from "@/components/due-badge";
 import { ThemeQuickSwitch } from "@/components/theme-toggle";
 import { getActiveBills, getSettings, payoutsPerMonth } from "@/lib/data";
 import { billDues, billRepeat, billsInMonth, nextBillDate } from "@/lib/bills";
 import { ACTIVITY_COLUMNS, type ActivityRow } from "@/lib/activity";
-import { duesByMonth, groupByMonth, monthLabel, suggestedAllowance, utangCap } from "@/lib/budget";
+import { duesByMonth, groupByMonth, monthLabel, suggestedAllowance, utangCap, utangNow } from "@/lib/budget";
 import { amountOn, expectedPay } from "@/lib/ahead";
 import { projectMonths } from "@/lib/projection";
 import { PickedMonthProvider } from "@/components/picked-month";
@@ -209,8 +209,10 @@ export default async function Dashboard() {
 
   return (
     <PickedMonthProvider projections={projections}>
-    <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-6">
+    {/* The space at the end keeps the + button off the last card. */}
+    <div className="relative grid gap-4 pb-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-6">
       <LoadedAt at={now()} />
+      {wallets.length > 0 && <AddMenu wallets={wallets} today={today} later={later} />}
       <header className="flex items-center justify-between lg:col-span-2">
         <h1 className="text-2xl font-bold tracking-tight">
           <span className="lg:hidden">Bulsa</span>
@@ -254,6 +256,7 @@ export default async function Dashboard() {
       <div className="contents lg:grid lg:grid-cols-1 lg:gap-6">
       {wallets.length > 0 && (
         <SafeCard
+          utang={utangNow(dues, month)}
           balance={totalBalance}
           lines={dueLines}
           buffer={buffer}
@@ -308,8 +311,6 @@ export default async function Dashboard() {
           ]}
         />
       )}
-
-      {wallets.length > 0 && <QuickActions wallets={wallets} today={today} later={later} />}
 
       <section id="dues-by-month" className="grid scroll-mt-4 gap-2">
         <div className="flex items-baseline justify-between">

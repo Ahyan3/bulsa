@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { borrowingRoom, groupByMonth, monthsOverCap, suggestedAllowance, utangCap } from "./budget.ts";
+import { borrowingRoom, groupByMonth, monthsOverCap, suggestedAllowance, utangCap, utangNow } from "./budget.ts";
 import { addMonths, planInstallments } from "./schedule.ts";
 
 const s = { monthly_salary_centavos: 2000000, utang_cap_percent: 30, savings_percent: 10 }; // ₱20,000
@@ -53,4 +53,11 @@ test("cleanExtracted keeps only valid values", () => {
     }),
     { lender: "BillEase", principal: "3000.00", total: "3420.5", count: "3", start_date: "2026-12-01" },
   );
+});
+
+test("utang now: this month with late ones, or the next month that has some", () => {
+  const due = (due_date: string, amount_centavos: number) => ({ due_date, amount_centavos });
+  assert.deepEqual(utangNow([due("2027-01-10", 100), due("2026-12-28", 50), due("2027-01-31", 25), due("2027-02-01", 9)], "2027-01"), { month: "2027-01", amount: 175 });
+  assert.deepEqual(utangNow([due("2027-02-10", 300), due("2027-01-10", 200)], "2026-12"), { month: "2027-01", amount: 200 });
+  assert.deepEqual(utangNow([], "2026-12"), { month: "2026-12", amount: 0 });
 });
