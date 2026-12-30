@@ -7,5 +7,11 @@
     <string name="offline_text">Check your internet connection, then try again.</string>
     <string name="retry">Try again</string>
     <string name="no_app">No app can open this.</string>
+    <string name="locked_title">Bulsa is locked</string>
+    <string name="locked_text">Use your fingerprint or your phone\'s PIN to open it.</string>
+    <string name="unlock">Unlock</string>
+    <string name="unlock_title">Unlock Bulsa</string>
+    <string name="lock_on">Turn on app lock</string>
+    <string name="lock_off">Turn off app lock</string>
     <string name="channel_dues">Due reminders</string>
 </resources>

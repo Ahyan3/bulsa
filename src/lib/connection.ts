@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { manilaToday } from "@/lib/dates";
+import { store } from "@/lib/device";
 
 // One place that knows if the phone is online and how old the numbers on screen are.
 type State = {
@@ -69,9 +70,10 @@ export function saveForOffline(force: boolean) {
   }, 2000);
 }
 
-/** Removes every saved screen from this device. */
+/** Removes every saved screen from this device. Entries still waiting to be saved stay: they are the only copy, and only their owner sees them. */
 export async function clearSaved() {
   clearTimeout(timer);
+  store("bulsa-daily", null);
   if (!("caches" in window)) return;
   const reg = await navigator.serviceWorker?.getRegistration();
   reg?.active?.postMessage({ type: "clear" });

@@ -93,10 +93,10 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
         <Card className="text-sm text-muted-foreground lg:col-start-1"><Link href="/wallets" className="text-primary underline">Add a wallet</Link> first, then log spending here.</Card>
       ) : (
         <PageActions>
-          <FormDialog label="Log spending" primary>
+          <FormDialog label="Log spending" primary worksOffline>
             <CashForm wallets={wallets} type="expense" today={today} later={later} />
           </FormDialog>
-          <FormDialog label="Log income">
+          <FormDialog label="Log income" worksOffline>
             <CashForm wallets={wallets} type="income" today={today} />
           </FormDialog>
           {wallets.length > 1 && (

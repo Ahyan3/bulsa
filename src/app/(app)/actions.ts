@@ -14,6 +14,7 @@ import { billDueDay, billsInMonth } from "@/lib/bills";
 import { planInstallments } from "@/lib/schedule";
 import { isPayLater, LATER_PREFIX } from "@/lib/paylater";
 import { formatDate, manilaToday, nextPayday } from "@/lib/dates";
+import { dayOf, fitting, isOff } from "@/lib/pay-check";
 import { limitState, spendByMonth, type Limits } from "@/lib/spending";
 import { plural } from "@/lib/utils";
 
@@ -311,13 +312,32 @@ function allowanceFields(fd: FormData) {
     .map(Number);
   if (!days.length || days.some((d) => !Number.isInteger(d) || d < 1 || d > 31))
     throw new FormError("Days: numbers 1 to 31, like 15, 30");
+  const next = date(fd, "next_date", "Next allowance date");
+  if (isOff(next, days))
+    throw new FormError(`Next date: ${formatDate(next)} isn't on day ${days.join(" or ")}. Change the days to ${dayOf(next)}, or pick ${formatDate(fitting(next, days), true)}.`);
   return {
     wallet_id: walletId,
     name: str(fd, "name") || "Allowance",
     amount_centavos: amount,
     schedule_days: [...new Set(days)].sort((a, b) => a - b),
-    next_date: date(fd, "next_date", "Next allowance date"),
+    next_date: next,
   };
+}
+
+/** One tap on a warning about a schedule whose next date doesn't fit its days: change the days, or move the date. */
+export async function fixPayday(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const id = str(fd, "id");
+    const from = date(fd, "next_date", "Next allowance date");
+    const supabase = await createClient();
+    const a = must(await supabase.from("allowances").select("name,schedule_days").eq("id", id).maybeSingle());
+    if (!a) throw new FormError("This schedule is gone. Refresh the page.");
+    const change = str(fd, "fix") === "days" ? { schedule_days: [dayOf(from)] } : { next_date: fitting(from, a.schedule_days) };
+    const saved = must(await supabase.from("allowances").update(change).eq("id", id).eq("next_date", from).select("schedule_days,next_date"));
+    if (!saved?.length) throw new FormError("This schedule changed after you opened it. Refresh the page.");
+    refresh();
+    return { text: `${a.name} fixed`, detail: `Every ${saved[0].schedule_days.join(" & ")}, next on ${formatDate(saved[0].next_date, true)}.` };
+  });
 }
 
 export async function addAllowance(_prev: ActionState, fd: FormData): Promise<ActionState> {

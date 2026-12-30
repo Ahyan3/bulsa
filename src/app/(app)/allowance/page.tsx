@@ -21,6 +21,8 @@ import { TAP_TOP } from "@/lib/utils";
 import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
 import { billsInMonth } from "@/lib/bills";
 import { amountOn } from "@/lib/ahead";
+import { payProblems } from "@/lib/pay-check";
+import { PayWarnings } from "@/components/pay-warnings";
 import { duesByMonth, monthLabel, suggestedAllowance } from "@/lib/budget";
 
 export const metadata = { title: "Allowance" };
@@ -109,6 +111,8 @@ export default async function AllowancePage() {
         <h1 className="text-2xl font-bold tracking-tight">Allowance</h1>
         <p className="text-sm text-muted-foreground">Tap Received when it lands. It goes into the wallet and the next date moves forward.</p>
       </header>
+
+      <PayWarnings problems={payProblems(allowances)} fix className="lg:col-span-full" />
 
       {allowances.map((a) => (
         <SwipeCard

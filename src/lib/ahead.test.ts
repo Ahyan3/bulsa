@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { amountOn, expectedPay, lookAhead } from "./ahead.ts";
+import { amountOn, expectedPay, lookAhead, shortPlan } from "./ahead.ts";
+import { addDays, daysBetween } from "./dates.ts";
 import { projectMonths } from "./projection.ts";
 
 const today = "2026-12-28";
@@ -54,4 +55,48 @@ test("ends a month with the same amount as the month projection", () => {
 test("a pay change counts from its first payday", () => {
   const a = { ...day31, ...cut };
   assert.deepEqual([amountOn(a, "2027-01-31"), amountOn(a, "2027-02-15"), amountOn(day31, "2027-02-15")], [800000, 650000, 800000]);
+});
+
+test("short-month plan: how much extra a daily amount takes, and by when", () => {
+  const pays = [due("2027-01-15", 100000), due("2027-02-15", 100000), due("2027-03-15", 500000)];
+  const dues = [due("2027-01-19", 90000), due("2027-02-19", 110000)];
+  // 50,000 at 5,000 a day runs out on the 11th day, Jan 7. January has 35 days from here: 50,000 + 100,000 − 90,000 − 175,000.
+  const plan = shortPlan({ balance: 50000, pays, dues, today, daily: 5000 });
+  assert.deepEqual(plan.steps, [
+    { month: "2027-01", day: "2027-01-07", amount: 115000 },
+    { month: "2027-02", day: "2027-02-01", amount: 150000 },
+    { month: "2027-03", day: "2027-03-01", amount: 70000 },
+  ]);
+  assert.equal(plan.total, 335000);
+  assert.equal(plan.until, "2027-03-15");
+  // With that much more from the start, the same amount a day is just covered.
+  assert.equal(shortPlan({ balance: 50000 + plan.total, pays, dues, today, daily: 5000 }).total, 0);
+  assert.equal(shortPlan({ balance: 50000 + plan.total - 1, pays, dues, today, daily: 5000 }).total, 1);
+});
+
+test("short-month plan: nothing extra up to what is safe a day, something right above it", () => {
+  let seed = 7;
+  const rand = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let i = 0; i < 300; i++) {
+    const list = (n: number, max: number) => Array.from({ length: n }, () => due(addDays(today, rand(120) - 5), 1 + rand(max)));
+    const [balance, pays, dues] = [rand(400000), list(1 + rand(6), 300000), list(1 + rand(8), 200000)];
+    const all = { balance, pays, dues, today };
+    const safe = lookAhead(all)!;
+    if (safe.left >= 0) {
+      assert.equal(shortPlan({ ...all, daily: safe.perDay }).total, 0);
+      assert.ok(shortPlan({ ...all, daily: safe.perDay + 1 }).total > 0);
+    } else assert.equal(shortPlan({ ...all, daily: 0 }).steps[0].day, safe.day);
+    // Added by each date, the extra money is enough: no day in between goes below zero.
+    const daily = safe.perDay + 1 + rand(5000);
+    const plan = shortPlan({ ...all, daily });
+    const more = plan.steps.map((s) => due(s.day, s.amount));
+    let left = balance;
+    for (let n = 0; n <= daysBetween(today, plan.until); n++) {
+      const day = addDays(today, n);
+      const on = (x: { date: string; amount: number }[]) => x.filter((d) => (d.date < today ? today : d.date) === day).reduce((s, d) => s + d.amount, 0);
+      left += on(pays) + on(more) - on(dues);
+      if (day < plan.until) left -= daily;
+      assert.ok(left >= 0, `day ${day} of run ${i}: ${left}`);
+    }
+  }
 });

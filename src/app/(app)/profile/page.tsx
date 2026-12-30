@@ -12,6 +12,7 @@ import { Input, Label, SELECT } from "@/components/ui/input";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { AppLock } from "@/components/app-lock";
 import { YourData } from "@/components/your-data";
 import { DeleteAccount } from "@/components/delete-account";
 import { PasswordForm } from "@/components/password-form";
@@ -208,6 +209,8 @@ export default async function ProfilePage() {
           <SubmitButton variant="outline">{backup ? "Turn off" : "Turn on"}</SubmitButton>
         </ActionForm>
       </Card>
+
+      <AppLock />
 
       <Card>
         <YourData />

@@ -185,7 +185,7 @@ export function ConnectionBar() {
         </svg>
         <p className="min-w-0 flex-1">
           <b className="block font-semibold">{loadedAt ? `Offline. Last updated ${timeText(loadedAt)}` : "Offline. Showing saved numbers"}</b>
-          <span className="text-xs">You can look around. Changes need internet.</span>
+          <span className="text-xs">You can look around and log spending or income. Other changes need internet.</span>
         </p>
         <button type="button" onClick={refresh} disabled={busy} className="press min-h-11 shrink-0 rounded-md px-2 font-semibold underline">
           {busy ? "Checking…" : "Try again"}

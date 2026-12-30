@@ -19,6 +19,9 @@ import { MonthPager } from "@/components/month-pager";
 import { MonthDues } from "@/components/month-dues";
 import { AddMenu } from "@/components/add-menu";
 import { SafeCard, type SafeLine } from "@/components/safe-card";
+import { ShortPlan } from "@/components/short-plan";
+import { PayWarnings } from "@/components/pay-warnings";
+import { Warning } from "@/components/warning";
 import { RelativeDue } from "@/components/due-badge";
 import { ThemeQuickSwitch } from "@/components/theme-toggle";
 import { getActiveBills, getSettings, payoutsPerMonth } from "@/lib/data";
@@ -26,6 +29,9 @@ import { billDues, billRepeat, billsInMonth, nextBillDate } from "@/lib/bills";
 import { ACTIVITY_COLUMNS, type ActivityRow } from "@/lib/activity";
 import { duesByMonth, groupByMonth, monthLabel, suggestedAllowance, utangCap, utangNow } from "@/lib/budget";
 import { amountOn, expectedPay } from "@/lib/ahead";
+import { payProblems } from "@/lib/pay-check";
+import { dailyAverage } from "@/lib/spending";
+import { emailProblem, type EmailStatus } from "@/lib/email-status";
 import { projectMonths } from "@/lib/projection";
 import { PickedMonthProvider } from "@/components/picked-month";
 import { payLaterOptions } from "@/lib/paylater";
@@ -62,7 +68,7 @@ export default async function Dashboard() {
   const today = manilaToday();
   const monthStart = `${today.slice(0, 7)}-01`;
 
-  const [walletsRes, unpaidRes, allowRes, settings, creditRes, lenderRes, utangRes, bills, paidRes] = await Promise.all([
+  const [walletsRes, unpaidRes, allowRes, settings, creditRes, lenderRes, utangRes, bills, paidRes, spentRes, mailRes] = await Promise.all([
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").order("created_at"),
     supabase
       .from("installments")
@@ -83,7 +89,12 @@ export default async function Dashboard() {
       .gte("occurred_on", nextBillDate(monthStart, 1, -3))
       .lt("occurred_on", monthStart)
       .order("occurred_on", { ascending: false }),
+    // What was spent lately. Pay-later buys come back as dues, so they aren't counted here.
+    supabase.from("transactions").select("amount_centavos,occurred_on").eq("type", "expense").is("purchase_id", null).gte("occurred_on", addDays(today, -30)),
+    supabase.rpc("email_status"),
   ]);
+  // Only a warning, so Home still opens when this can't be read.
+  const mailProblem = mailRes.error ? null : emailProblem(mailRes.data as EmailStatus | null, today);
   const creditLines = (must(creditRes) ?? []) as (CreditLine & { lender: { name: string } | null })[];
 
   const allWallets = (must(walletsRes) ?? []) as Wallet[];
@@ -162,7 +173,9 @@ export default async function Dashboard() {
   const later = payLaterOptions({ lenders, utangs, lines: creditLines, outlook, cap, today });
 
   // What would be left at the end of each month in Dues by month. Tapping a bar shows it on the safe-to-spend card.
+  const usual = dailyAverage(must(spentRes) ?? [], today);
   const pays = expectedPay(pay, `${dueMonths.at(-1)?.month ?? month}-31`, today);
+  const dated = allDues.map(({ date, amount }) => ({ date, amount }));
   const projections = projectMonths({ balance: totalBalance, buffer, ...pay, dueMonths, today });
 
   const hasUtang = unpaid.length > 0 || creditLines.length > 0;
@@ -261,6 +274,13 @@ export default async function Dashboard() {
         </Card>
       )}
 
+      {mailProblem && (
+        <Warning className="lg:col-span-2" title={mailProblem.title}>
+          {mailProblem.text}
+        </Warning>
+      )}
+      <PayWarnings problems={payProblems(allowances)} className="lg:col-span-2" />
+
       <div className="contents lg:grid lg:grid-cols-1 lg:gap-6">
       {wallets.length > 0 && (
         <SafeCard
@@ -274,9 +294,10 @@ export default async function Dashboard() {
           hasPay={settings.monthly_salary_centavos > 0 || allowances.length > 0}
           creditLines={creditLines.some((c) => c.min_due_centavos > 0)}
           pays={pays}
-          dues={allDues.map(({ date, amount }) => ({ date, amount }))}
+          dues={dated}
         />
       )}
+      {wallets.length > 0 && nextAllowance && <ShortPlan balance={totalBalance - buffer} pays={pays} dues={dated} today={today} usual={usual} />}
 
       {payNext.length > 0 && (
         <MonthPager

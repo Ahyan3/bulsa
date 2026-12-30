@@ -15,10 +15,10 @@ export const ICON = {
 export function QuickActions({ wallets, today, walletId, balances, later }: { wallets: Wallet[]; today: string; walletId?: string; balances?: boolean; later?: PayLater }) {
   return (
     <div className="grid auto-cols-fr grid-flow-col gap-2">
-      <FormDialog variant="tile" label="Spend" title="Log spending" icon={ICON.spend}>
+      <FormDialog variant="tile" label="Spend" title="Log spending" worksOffline icon={ICON.spend}>
         <CashForm wallets={wallets} type="expense" today={today} walletId={walletId} later={later} />
       </FormDialog>
-      <FormDialog variant="tile" label="Money in" title="Log income" icon={ICON.income}>
+      <FormDialog variant="tile" label="Money in" title="Log income" worksOffline icon={ICON.income}>
         <CashForm wallets={wallets} type="income" today={today} walletId={walletId} />
       </FormDialog>
       {wallets.length > 1 && (

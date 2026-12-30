@@ -99,7 +99,7 @@ export function FormDialog({
   icon?: string;
   /** Keep it open after saving, for lists where several rows are edited in one go. */
   stay?: boolean;
-  /** Saves nothing to the server, so it can stay open to use offline. */
+  /** Saves nothing to the server, or keeps it on the device until there is internet. */
   worksOffline?: boolean;
   /** For the button. */
   className?: string;
