@@ -6,6 +6,7 @@ import { deleteWallet, renameWallet, setWalletArchived } from "@/app/(app)/actio
 import { ActionForm } from "@/components/action-form";
 import { ActivityLine } from "@/components/activity-line";
 import { BalanceChart, Segments } from "@/components/balance-chart";
+import { BalanceForm } from "@/components/balance-form";
 import { BrandLogo } from "@/components/brand-logo";
 import { Choices } from "@/components/choices";
 import { CashForm } from "@/components/cash-forms";
@@ -13,7 +14,7 @@ import { DeleteForm } from "@/components/delete-form";
 import { SwipeCard } from "@/components/swipe-card";
 import { ConfirmButton } from "@/components/confirm-button";
 import { FormDialog, Modal } from "@/components/modal";
-import { BalanceForm, QuickActions } from "@/components/quick-actions";
+import { QuickActions } from "@/components/quick-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
@@ -110,7 +111,7 @@ function WalletSheet({ wallet: w, wallets, all, rows, today, since, later }: { w
     <div className="grid gap-4">
       <Trend title="Balance" wallets={[w]} rows={rows} today={today} since={since} />
       <QuickActions wallets={wallets} today={today} walletId={w.id} later={later} />
-      <BalanceForm wallet={w} label="Correct the balance (₱)" />
+      <BalanceForm wallet={w} label="Balance now (₱)" />
       <section>
         <h3 className="text-sm font-semibold">Recent activity</h3>
         {mine.length === 0 ? (

@@ -24,10 +24,11 @@ import { LenderCard } from "@/components/lender-account";
 import { CreditLines } from "@/components/credit-lines";
 import { addDefaultLenders, addLender, createUtang, deleteLender, deleteUtang, setLenderLimit } from "../actions";
 import { availableCredit, lendersOwed } from "@/lib/credit";
-import { getActiveBills, getSettings } from "@/lib/data";
-import { billDues, nextBillDate } from "@/lib/bills";
+import { getActiveBills, getSettings, PAY_COLUMNS } from "@/lib/data";
+import type { Outlook } from "@/lib/borrow";
 import { utangCap, type Due } from "@/lib/budget";
 import { lastDueDate, planDebts } from "@/lib/plan";
+import { UtangCheck } from "@/components/loan-check";
 import { LoanFinder } from "@/components/loan-finder";
 import { fromLoanRecord, ratesFromLoans, type LoanRecord } from "@/lib/suggest";
 
@@ -52,7 +53,7 @@ type Row = {
 export default async function UtangPage() {
   const supabase = await createClient();
   const today = manilaToday();
-  const [utangRes, lenderRes, creditRes, walletRes, settings, bills, loanRes] = await Promise.all([
+  const [utangRes, lenderRes, creditRes, walletRes, settings, bills, loanRes, allowRes] = await Promise.all([
     supabase
       .from("utangs")
       .select(
@@ -66,6 +67,7 @@ export default async function UtangPage() {
     getSettings(supabase),
     getActiveBills(supabase),
     supabase.from("paylater_purchases").select("amount_centavos,total_centavos,months,bought_on,first_due_date,utang:utangs(lender_id)"),
+    supabase.from("allowances").select(PAY_COLUMNS),
   ]);
   const creditLines = (must(creditRes) ?? []) as CreditLine[];
   const wallets = (must(walletRes) ?? []) as Wallet[];
@@ -89,10 +91,15 @@ export default async function UtangPage() {
     ...active.flatMap((r) => r.installments.filter((i) => i.status !== "paid")),
     ...creditLines.filter((c) => c.min_due_centavos > 0).map((c) => ({ due_date: c.next_due_date, amount_centavos: c.min_due_centavos })),
   ].map((d) => ({ due_date: d.due_date, amount_centavos: d.amount_centavos }));
-  // Bills can go on for years; two years ahead covers the longest loan on offer.
-  const upcomingBills: Due[] = bills.flatMap((b) =>
-    billDues(b, nextBillDate(today, 31, 25)).map((d) => ({ due_date: d.date, amount_centavos: b.amount_centavos })),
-  );
+  const outlook: Outlook = {
+    balance: wallets.reduce((sum, w) => sum + w.balance_centavos, 0),
+    buffer: settings.savings_buffer_centavos,
+    salary: settings.monthly_salary_centavos,
+    change: settings.pay_change,
+    allowances: must(allowRes) ?? [],
+    dues: upcoming,
+    bills,
+  };
   const owed = lendersOwed(active, creditLines);
   const debtFree = lastDueDate(planDebts(active, creditLines.map((c) => ({ ...c, lender: null }))), today);
   const totalLeft = active.reduce((s, r) => s + left(r), 0) + creditLines.reduce((s, c) => s + c.balance_centavos, 0);
@@ -110,13 +117,9 @@ export default async function UtangPage() {
         <FormDialog label="Need a loan? Find the best app" title="Find the best loan" worksOffline>
           <LoanFinder
             lenders={lenders.map((l) => ({ id: l.id, name: l.name, kind: l.kind, available: available.get(l.id) ?? null, known: rates.get(l.id) }))}
-            dues={upcoming}
-            bills={upcomingBills}
+            outlook={outlook}
             today={today}
             cap={utangCap(settings)}
-            capPercent={settings.utang_cap_percent}
-            salary={settings.monthly_salary_centavos}
-            payChange={settings.pay_change}
           />
         </FormDialog>
       )}
@@ -175,12 +178,7 @@ export default async function UtangPage() {
             <p className="col-span-2 text-xs text-muted-foreground">
               Copy what the lender&apos;s app shows. The total is split evenly, and the last installment takes any extra centavos.
             </p>
-            {settings.monthly_salary_centavos > 0 && (
-              <label className="col-span-2 flex items-center gap-2 text-sm">
-                <input type="checkbox" name="over_cap_ok" className="h-5 w-5 shrink-0 accent-[var(--primary)]" />
-                Add anyway if it goes over my {formatPeso(utangCap(settings))} monthly cap
-              </label>
-            )}
+            <UtangCheck outlook={outlook} cap={utangCap(settings)} today={today} />
             <SubmitButton className="col-span-2">Add utang</SubmitButton>
           </ActionForm>
         )}

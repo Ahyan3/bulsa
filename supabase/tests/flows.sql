@@ -662,6 +662,30 @@ exception when insufficient_privilege then null;
 end $$;
 reset role;
 
+-- A lower balance logged as spending.
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+begin;
+set local role authenticated;
+do $$
+declare w uuid; r uuid := gen_random_uuid(); t uuid;
+begin
+  insert into wallets (name, type, balance_centavos) values ('Down', 'cash', 100000) returning id into w;
+  t := spend_down_to(r, w, 100000, 74950, 'Food', '');
+  assert (select balance_centavos from wallets where id = w) = 74950, 'balance is what was typed';
+  assert (select (type, amount_centavos, category, note, occurred_on) = ('expense', 25050::bigint, 'Food', null::text, manila_today()) is not false from transactions where id = t), 'the difference is logged';
+  assert spend_down_to(r, w, 100000, 74950, 'Food', '') = t and (select balance_centavos from wallets where id = w) = 74950, 'a retry saves nothing more';
+  begin perform spend_down_to(gen_random_uuid(), w, 100000, 50000, 'Food', ''); raise exception 'should not reach';
+  exception when others then assert sqlerrm like 'this balance changed%', sqlerrm; end;
+  begin perform spend_down_to(gen_random_uuid(), w, 74950, 74950, 'Food', ''); raise exception 'should not reach';
+  exception when others then assert sqlerrm like 'the new balance must be lower%', sqlerrm; end;
+  perform delete_transaction(t);
+  assert (select balance_centavos from wallets where id = w) = 100000, 'deleting it puts the money back';
+  perform set_config('request.jwt.claim.sub', '55555555-5555-5555-5555-555555555555', true);
+  begin perform spend_down_to(gen_random_uuid(), w, 100000, 1, 'Food', ''); raise exception 'should not reach';
+  exception when others then assert sqlerrm = 'wallet not found', sqlerrm; end;
+end $$;
+rollback;
+
 -- Delete my account: every row of that person's goes, and nobody else's.
 do $$ begin perform set_config('request.jwt.claim.sub', '', false); end $$;
 set role authenticated;

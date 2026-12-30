@@ -1,11 +1,6 @@
-import { setWalletBalance } from "@/app/(app)/actions";
-import { ActionForm } from "@/components/action-form";
-import { BrandLogo } from "@/components/brand-logo";
+import { BalanceForm } from "@/components/balance-form";
 import { CashForm, TransferForm } from "@/components/cash-forms";
 import { FormDialog } from "@/components/modal";
-import { SubmitButton } from "@/components/submit-button";
-import { Input, Label } from "@/components/ui/input";
-import { centavosToInput } from "@/lib/money";
 import type { PayLater } from "@/lib/paylater";
 import type { Wallet } from "@/lib/types";
 
@@ -33,7 +28,7 @@ export function QuickActions({ wallets, today, walletId, balances, later }: { wa
       )}
       {balances && (
         <FormDialog variant="tile" label="Balances" title="Update balances" icon={ICON.balance} stay>
-          <p className="mb-3 text-xs text-muted-foreground">Copy what each app shows now. This corrects the balance and isn&apos;t logged as spending.</p>
+          <p className="mb-3 text-xs text-muted-foreground">Copy what each app shows now. If a balance went down, Bulsa asks what it was for and logs it.</p>
           <div className="grid gap-3">
             {wallets.map((w) => (
               <BalanceForm key={w.id} wallet={w} />
@@ -42,23 +37,5 @@ export function QuickActions({ wallets, today, walletId, balances, later }: { wa
         </FormDialog>
       )}
     </div>
-  );
-}
-
-export function BalanceForm({ wallet: w, label = w.name }: { wallet: Wallet; label?: string }) {
-  return (
-    <ActionForm action={setWalletBalance} success={`${w.name} balance updated`}>
-      <input type="hidden" name="id" value={w.id} />
-      <Label>
-        <span className="flex items-center gap-2">
-          <BrandLogo name={w.name} cash={w.type === "cash"} size="sm" />
-          {label}
-        </span>
-        <span className="flex gap-2">
-          <Input name="balance" inputMode="decimal" defaultValue={centavosToInput(w.balance_centavos)} className="font-normal tabular" key={w.balance_centavos} />
-          <SubmitButton variant="outline">Update</SubmitButton>
-        </span>
-      </Label>
-    </ActionForm>
   );
 }

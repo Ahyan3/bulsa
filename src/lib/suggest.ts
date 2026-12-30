@@ -2,7 +2,7 @@
 import { duesByMonth, type Due } from "./budget.ts";
 import { daysBetween } from "./dates.ts";
 import { SEC_CAP, termsFor, type LoanTerms, type Shop } from "./loan-terms.ts";
-import { addMonths, planInstallments } from "./schedule.ts";
+import { addMonths, planInstallments, type PlannedInstallment } from "./schedule.ts";
 import type { Frequency, LenderKind } from "./types.ts";
 
 export type Purpose = "cash" | Shop;
@@ -38,6 +38,8 @@ export type Option = {
   peak: { month: string; total: number };
   /** First month this loan puts over your utang cap. Bills don't count toward the cap. */
   overCap: { month: string; total: number } | null;
+  /** What to pay back and when, worst case. */
+  plan: PlannedInstallment[];
   /** Percent taken out before you get the money. */
   upfront: number;
   terms: LoanTerms | null;
@@ -209,6 +211,7 @@ export function suggestLoans({
       monthly: cost.high == null ? null : Math.max(...plan.map((p) => p.amount_centavos)),
       peak,
       overCap,
+      plan,
       upfront: cost.upfront,
       terms,
     });

@@ -4,10 +4,13 @@ import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { Choices } from "@/components/choices";
+import { LoanImpact, planDates } from "@/components/loan-check";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
-import { monthLabel, salaryIn, type Due, type PayChange } from "@/lib/budget";
+import { billDues, nextBillDate } from "@/lib/bills";
+import { loanImpact, lowNow, lowText, type Outlook } from "@/lib/borrow";
+import { monthLabel, salaryIn, type Due } from "@/lib/budget";
 import { useConnection, useToday } from "@/lib/connection";
 import { formatDate } from "@/lib/dates";
 import { RATES_CHECKED } from "@/lib/loan-terms";
@@ -64,29 +67,28 @@ function feeText({ extra: { low, high }, capUsed }: Option) {
 
 export function LoanFinder({
   lenders,
-  dues,
-  bills,
+  outlook,
   today: serverToday,
   cap,
-  capPercent,
-  salary,
-  payChange,
 }: {
   lenders: SuggestLender[];
-  dues: Due[];
-  bills: Due[];
+  outlook: Outlook;
   today: string;
+  /** 0: no cap. */
   cap: number;
-  capPercent: number;
-  salary: number;
-  payChange: PayChange | null;
 }) {
   const [ask, setAsk] = useState<{ amount: string; months: number; purpose: Purpose }>({ amount: "", months: 3, purpose: "cash" });
   const today = useToday(serverToday);
   const { offline } = useConnection();
   const raw = useSyncExternalStore(subscribe, readQuotes, () => "{}");
   const need = parsePeso(ask.amount) ?? 0;
-  const activeCap = salary > 0 && cap > 0 ? cap : null;
+  const activeCap = cap > 0 ? cap : null;
+  const { dues } = outlook;
+  // Bills can go on for years; two years ahead covers the longest loan on offer.
+  const bills = useMemo(
+    () => outlook.bills.flatMap((b) => billDues(b, nextBillDate(today, 31, 25), today).map((d) => ({ due_date: d.date, amount_centavos: b.amount_centavos }))),
+    [outlook.bills, today],
+  );
 
   const result = useMemo(() => {
     if (need <= 0) return null;
@@ -100,7 +102,7 @@ export function LoanFinder({
   const best = same[0];
   const rivals = best && isSolid(best) ? same.slice(1).filter((o) => (o.extra.low ?? 0) < best.extra.high!) : [];
   const cheaper = best?.extra.high != null ? other.find((o) => isSolid(o) && o.extra.high! < best.extra.high!) : undefined;
-  const card = { need, cap: activeCap };
+  const card = { need, cap: activeCap, outlook, today };
 
   return (
     <div className="grid gap-4">
@@ -131,7 +133,7 @@ export function LoanFinder({
         />
       </form>
 
-      <BeforeYouBorrow dues={[...dues, ...bills]} today={today} salary={salary} payChange={payChange} cap={cap} capPercent={capPercent} />
+      <BeforeYouBorrow dues={[...dues, ...bills]} outlook={outlook} today={today} />
 
       {!result ? (
         <p className="text-sm text-muted-foreground">
@@ -201,7 +203,9 @@ export function LoanFinder({
   );
 }
 
-function BeforeYouBorrow({ dues, today, salary, payChange, cap, capPercent }: { dues: Due[]; today: string; salary: number; payChange: PayChange | null; cap: number; capPercent: number }) {
+function BeforeYouBorrow({ dues, outlook, today }: { dues: Due[]; outlook: Outlook; today: string }) {
+  const { salary, change } = outlook;
+  const low = lowNow(outlook, today);
   const month = today.slice(0, 7);
   const totals = new Map<string, number>();
   for (const d of dues) {
@@ -209,26 +213,28 @@ function BeforeYouBorrow({ dues, today, salary, payChange, cap, capPercent }: { 
     if (k >= month) totals.set(k, (totals.get(k) ?? 0) + d.amount_centavos);
   }
   const heaviest = [...totals].sort((a, b) => b[1] - a[1])[0];
-  if (!heaviest && !(salary > 0 && cap === 0)) return null;
+  if (!heaviest && !low) return null;
   return (
     <div className="grid gap-1 rounded-lg bg-amber-500/15 p-3 text-sm">
       {heaviest && (
         <p>
           Your heaviest month is {monthLabel(heaviest[0])}, with <b className="tabular">{formatPeso(heaviest[1])}</b> already due in utang and bills
-          {salary > 0 && ` (${Math.round((heaviest[1] / salaryIn(heaviest[0], salary, payChange)) * 100)}% of your salary)`}.
+          {salary > 0 && ` (${Math.round((heaviest[1] / salaryIn(heaviest[0], salary, change)) * 100)}% of your salary)`}.
         </p>
       )}
-      {salary > 0 && cap === 0 && (
+      {low ? (
+        <p>{lowText(low, false)}</p>
+      ) : (
         <p>
-          Your utang cap is {capPercent}%, so any new loan goes over it. Change it in{" "}
-          <Link href="/profile" className="font-medium text-primary underline">Profile</Link>.
+          Set your <Link href="/allowance" className="font-medium text-primary underline">allowance schedule</Link> to see how low a loan would take your wallets.
         </p>
       )}
     </div>
   );
 }
 
-function OptionCard({ o, best, need, cap }: { o: Option; best: boolean; need: number; cap: number | null }) {
+function OptionCard({ o, best, need, cap, outlook, today }: { o: Option; best: boolean; need: number; cap: number | null; outlook: Outlook; today: string }) {
+  const impact = loanImpact(outlook, planDates(o.plan), today);
   const basis = BASIS[o.basis];
   const exact = o.extra.low === o.extra.high;
   const upTo = exact ? "" : "Up to ";
@@ -257,6 +263,7 @@ function OptionCard({ o, best, need, cap }: { o: Option; best: boolean; need: nu
         </div>
       </dl>
 
+      {impact && <LoanImpact impact={impact} note={`The loan counts as already spent.${o.extra.high == null ? " Its real fee isn't known, so it can be worse." : ""}`} />}
       <p className="text-xs text-muted-foreground">
         {monthLabel(o.peak.month)} would have {o.extra.high == null ? "at least " : exact ? "" : "up to "}
         {formatPeso(o.peak.total)} due in total, utang and bills.

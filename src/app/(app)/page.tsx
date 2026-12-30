@@ -150,10 +150,18 @@ export default async function Dashboard() {
   const back = paidBack(utangs);
   const lenders = (must(lenderRes) ?? []) as LenderCredit[];
   const credit = availableCredit(lenders, utangs, creditLines);
-  const later = payLaterOptions({ lenders, utangs, lines: creditLines, dues, bills, salary: settings.monthly_salary_centavos, payChange: settings.pay_change, cap, today });
+  const pay = { salary: settings.monthly_salary_centavos, change: settings.pay_change, allowances };
+  const outlook = {
+    balance: totalBalance,
+    buffer,
+    ...pay,
+    allowances: allowances.map(({ amount_centavos, schedule_days, next_date, auto_amount, next_amount_centavos, next_amount_from }) => ({ amount_centavos, schedule_days, next_date, auto_amount, next_amount_centavos, next_amount_from })),
+    dues: dues.map(({ due_date, amount_centavos }) => ({ due_date, amount_centavos })),
+    bills,
+  };
+  const later = payLaterOptions({ lenders, utangs, lines: creditLines, outlook, cap, today });
 
   // What would be left at the end of each month in Dues by month. Tapping a bar shows it on the safe-to-spend card.
-  const pay = { salary: settings.monthly_salary_centavos, change: settings.pay_change, allowances };
   const pays = expectedPay(pay, `${dueMonths.at(-1)?.month ?? month}-31`, today);
   const projections = projectMonths({ balance: totalBalance, buffer, ...pay, dueMonths, today });
 
