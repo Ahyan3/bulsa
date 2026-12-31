@@ -59,7 +59,6 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
   const paid = items.filter((i) => i.status === "paid");
   const left = items.filter((i) => i.status !== "paid").reduce((s, i) => s + i.amount_centavos, 0);
   const fees = u.total_payable_centavos - u.principal_centavos;
-  const nextUnpaid = items.find((i) => i.status !== "paid");
   const lastDue = items.at(-1)?.due_date;
 
   return (
@@ -106,7 +105,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
         </dl>
       </Card>
 
-      <section className="grid gap-2 lg:col-start-1 lg:row-start-3 lg:gap-3 xl:grid-cols-2 xl:items-start">
+      <section className="grid gap-2 lg:col-start-1 lg:row-start-3 lg:gap-3 xl:grid-cols-2">
         <h2 className="font-semibold xl:col-span-2">Installments</h2>
         {items.map((i) => (
           <SwipeCard
@@ -134,23 +133,24 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
                   : []
             }
           >
-            <Card className="grid gap-2">
+            <Card className="grid h-full content-start gap-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-medium">
-                    {i.seq}/{items.length} · {formatDate(i.due_date, true)}
-                  </p>
+                  <p className="truncate font-medium">{formatDate(i.due_date, true)}</p>
+                  <div className="mt-0.5 flex h-5 items-center gap-2 text-xs text-muted-foreground">
+                    <span className="shrink-0 tabular">{i.seq} of {items.length}</span>
                   {i.status === "paid" ? (
-                    <p className="truncate text-xs text-muted-foreground">
+                    <span className="truncate">
                       Paid{i.paid_from_wallet_id ? ` from ${walletName.get(i.paid_from_wallet_id) ?? "a hidden wallet"}` : ""}
-                    </p>
+                    </span>
                   ) : (
                     <Badge tone={i.due_date < today ? "danger" : i.due_date <= addDays(today, 3) ? "warn" : "default"}>
                       <RelativeDue date={i.due_date} today={today} />
                     </Badge>
                   )}
+                  </div>
                 </div>
-                <p className={`font-semibold tabular ${i.status === "paid" ? "text-muted-foreground line-through" : ""}`}>
+                <p className={`shrink-0 font-semibold tabular ${i.status === "paid" ? "text-muted-foreground line-through" : ""}`}>
                   {formatPeso(i.amount_centavos)}
                 </p>
               </div>
@@ -158,21 +158,10 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
               {i.status === "paid" ? (
                 <ActionForm action={unpayInstallment} success="Payment undone. Balance put back.">
                   <input type="hidden" name="installment_id" value={i.id} />
-                  <ConfirmButton confirm="Tap again to undo">Undo payment</ConfirmButton>
+                  <ConfirmButton confirm="Tap again to undo" className="min-h-11">Undo payment</ConfirmButton>
                 </ActionForm>
-              ) : wallets.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  <Link href="/wallets" className="text-primary underline">Add a wallet</Link> to record payments.
-                </p>
-              ) : i.id === nextUnpaid?.id || i.due_date <= today ? (
-                <PayForm id={i.id} amount={i.amount_centavos} title={u.title} wallets={wallets} />
               ) : (
-                <details>
-                  <summary className="-mb-2 flex min-h-9 cursor-pointer items-center text-sm font-medium text-primary">Pay early</summary>
-                  <div className="mt-3">
-                    <PayForm id={i.id} amount={i.amount_centavos} title={u.title} wallets={wallets} />
-                  </div>
-                </details>
+                <PayForm id={i.id} amount={i.amount_centavos} title={u.title} wallets={wallets} />
               )}
               {i.status !== "paid" && <LateFeeForm due={i} today={today} />}
             </Card>

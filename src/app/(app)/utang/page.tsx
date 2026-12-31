@@ -7,12 +7,12 @@ import { ImageAutofill } from "@/components/image-autofill";
 import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
 import { centavosToInput, formatPeso } from "@/lib/money";
-import { addDays, formatDate, manilaToday, now } from "@/lib/dates";
+import { formatDate, manilaToday, now } from "@/lib/dates";
 import { DeleteForm } from "@/components/delete-form";
 import { PayForm } from "@/components/pay-form";
 import { SwipeCard } from "@/components/swipe-card";
 import { DELETE_UTANG_NOTE, RenameUtangForm } from "@/components/utang-forms";
-import { Badge, CARD, Card, Progress, Steps } from "@/components/ui/card";
+import { CARD, Card, Progress } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { Choices } from "@/components/choices";
 import { Collapsible } from "@/components/collapsible";
@@ -20,7 +20,7 @@ import { FormDialog, PageActions } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { FREQUENCY_LABEL, type CreditLine, type Lender, type Wallet } from "@/lib/types";
-import { LenderCard } from "@/components/lender-account";
+import { LenderCard, UtangCard } from "@/components/lender-account";
 import { CreditLines } from "@/components/credit-lines";
 import { addDefaultLenders, addLender, createUtang, deleteLender, deleteUtang, setLenderLimit } from "../actions";
 import { availableCredit, lendersOwed } from "@/lib/credit";
@@ -207,9 +207,8 @@ export default async function UtangPage() {
         )}
         {active.map((r) => {
           if (r.monthly_bills) return <LenderCard key={r.id} id={r.id} name={r.lender?.name ?? r.title} bills={r.installments} wallets={wallets} today={today} />;
-          const paid = r.installments.filter((i) => i.status === "paid").length;
-          const next = r.installments.filter((i) => i.status !== "paid").sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
-          const nextDue = next?.due_date;
+          const unpaid = r.installments.filter((i) => i.status !== "paid").sort((a, b) => a.due_date.localeCompare(b.due_date));
+          const next = unpaid[0];
           return (
             <SwipeCard
               key={r.id}
@@ -244,32 +243,16 @@ export default async function UtangPage() {
                   : []
               }
             >
-            <Link href={`/utang/${r.id}`} className="block max-lg:-outline-offset-2">
-              <Card className="grid gap-2 hover:bg-muted/40">
-                <div className="flex items-center gap-3">
-                  <BrandLogo name={r.lender?.name ?? r.title} />
-                  <div className="grid min-w-0 flex-1 gap-1">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <p className="truncate font-medium">{r.title}</p>
-                      <p className="font-semibold tabular">{formatPeso(left(r))}</p>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="truncate text-xs text-muted-foreground">
-                        {r.lender?.name} · {FREQUENCY_LABEL[r.frequency]}
-                      </p>
-                      {nextDue && (
-                        <Badge tone={nextDue < today ? "danger" : nextDue <= addDays(today, 3) ? "warn" : "default"}>
-                          {nextDue < today ? "Late" : "Next"} · {formatDate(nextDue)}
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <Steps paid={paid} total={r.installment_count} />
-                <p className="text-xs text-muted-foreground">
-                  {paid} of {r.installment_count} paid · total {formatPeso(r.total_payable_centavos)}
-                </p>
-              </Card>
+            <Link href={`/utang/${r.id}`} className="block h-full max-lg:-outline-offset-2">
+              <UtangCard
+                title={r.title}
+                lender={r.lender?.name ?? r.title}
+                detail={`${r.lender?.name} · ${FREQUENCY_LABEL[r.frequency]}`}
+                unpaid={unpaid}
+                paid={r.installments.length - unpaid.length}
+                total={r.installment_count}
+                today={today}
+              />
             </Link>
             </SwipeCard>
           );

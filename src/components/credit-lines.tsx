@@ -6,6 +6,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { SubmitButton } from "@/components/submit-button";
 import { FormDialog } from "@/components/modal";
 import { DeleteForm } from "@/components/delete-form";
+import { NoWallets, PayRowNote } from "@/components/pay-row";
 import { SwipeCard } from "@/components/swipe-card";
 import { Badge, CARD, Card, DueBadge, Progress } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
@@ -133,17 +134,21 @@ export function CreditLines({
               </div>
             </div>
             <Progress value={used} />
-            <div className="flex items-center justify-between gap-3 text-sm">
+            <div className="flex min-h-6 items-center justify-between gap-3 text-sm">
               {c.min_due_centavos > 0 ? (
                 <>
-                  <span className="tabular">Minimum due {formatPeso(c.min_due_centavos)}</span>
+                  <span className="truncate tabular">Minimum {formatPeso(c.min_due_centavos)}</span>
                   <DueBadge date={c.next_due_date} today={today} />
                 </>
               ) : (
                 <Badge tone="success">{c.balance_centavos > 0 ? "Minimum paid" : "Nothing owed"}</Badge>
               )}
             </div>
-            {wallets.length > 0 && c.balance_centavos > 0 && (
+            {c.balance_centavos === 0 ? (
+              <PayRowNote>Nothing to pay</PayRowNote>
+            ) : wallets.length === 0 ? (
+              <NoWallets />
+            ) : (
               <PayLineForm c={c} wallets={wallets} amount={c.min_due_centavos || c.balance_centavos} />
             )}
             <FormDialog label="Update or delete" title={c.name} variant="link" className={TAP_TOP}>

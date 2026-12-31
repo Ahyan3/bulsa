@@ -2,6 +2,7 @@ import Link from "next/link";
 import { deleteUtang, removePurchase, saveBills, unpayInstallment } from "@/app/(app)/actions";
 import { ActionForm } from "@/components/action-form";
 import { BrandLogo } from "@/components/brand-logo";
+import { DueLines } from "@/components/due-lines";
 import { DeleteForm } from "@/components/delete-form";
 import { ConfirmButton } from "@/components/confirm-button";
 import { LoadedAt } from "@/components/connection";
@@ -13,13 +14,13 @@ import { PayForm } from "@/components/pay-form";
 import { LoanForm, PurchaseForm } from "@/components/paid-from";
 import { SubmitButton } from "@/components/submit-button";
 import { SwipeCard } from "@/components/swipe-card";
-import { Badge, CARD, Card, DueBadge, Steps } from "@/components/ui/card";
+import { Badge, CARD, Card, Steps, Track } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { addDays, formatDate, now } from "@/lib/dates";
 import { centavosToInput, formatPeso } from "@/lib/money";
 import { isPayLater, monthEnd, type PayLater } from "@/lib/paylater";
 import type { Installment, Purchase, Wallet } from "@/lib/types";
-import { plural } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 
 type UnpaidBill = BillRow & { id: string };
 type BillRow = { due_date: string; amount_centavos: number; status: string };
@@ -60,34 +61,54 @@ export function LenderCard({ id, name, bills, wallets, today }: { id: string; na
           : []
       }
     >
-    <Link href={`/utang/${id}`} className="block max-lg:-outline-offset-2">
-      <Card className="grid gap-3 hover:bg-muted/40">
-        <div className="flex items-center gap-3">
-          <BrandLogo name={name} />
-          <div className="grid min-w-0 flex-1 gap-1">
-            <div className="flex items-baseline justify-between gap-3">
-              <p className="truncate font-medium">{name}</p>
-              <p className="font-semibold tabular">{formatPeso(sum(unpaid))}</p>
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <p className="truncate text-xs text-muted-foreground">{plural(unpaid.length, "monthly bill")}</p>
-              {next && <DueBadge date={next.due_date} today={today} />}
-            </div>
-          </div>
-        </div>
-        {!isPayLater(name) && <PaidSteps paid={bills.length - unpaid.length} total={bills.length} />}
-        <ul className="grid gap-1 border-t border-border pt-2 text-sm">
-          {unpaid.slice(0, 3).map((b, n) => (
-            <li key={n} className="flex justify-between gap-3">
-              <span className="text-muted-foreground">{formatDate(b.due_date)}</span>
-              <span className="tabular">{formatPeso(b.amount_centavos)}</span>
-            </li>
-          ))}
-          {unpaid.length > 3 && <li className="text-xs text-muted-foreground">and {unpaid.length - 3} more</li>}
-        </ul>
-      </Card>
+    <Link href={`/utang/${id}`} className="block h-full max-lg:-outline-offset-2">
+      <UtangCard
+        title={name}
+        lender={name}
+        detail={plural(unpaid.length, "monthly bill")}
+        unpaid={unpaid}
+        paid={bills.length - unpaid.length}
+        total={isPayLater(name) ? null : bills.length}
+        today={today}
+      />
     </Link>
     </SwipeCard>
+  );
+}
+
+/** What every card in the Utang list shows: what is left, how far along it is, and the next three dues side by side. */
+export function UtangCard({ title, lender, detail, unpaid, paid, total, today }: {
+  title: string;
+  lender: string;
+  detail: string;
+  /** Soonest first. */
+  unpaid: BillRow[];
+  paid: number;
+  /** Null for pay later: its bills keep coming, so there is no end to be near to. */
+  total: number | null;
+  today: string;
+}) {
+  const last = unpaid.at(-1);
+  return (
+    <Card className="grid h-full content-start gap-3 hover:bg-muted/40">
+      <DueLines title={title} lender={lender} detail={detail} amount={formatPeso(sum(unpaid))} date={unpaid[0]?.due_date} today={today} />
+      <Track paid={paid} total={total}>
+        <span>{total ? `${paid} of ${total} paid` : `${paid} paid`}</span>
+        <span>{last ? `Last due ${formatDate(last.due_date, true)}` : "Nothing to pay"}</span>
+      </Track>
+      <ul className="grid grid-cols-3 gap-2">
+        {[0, 1, 2].map((n) => (
+          <li key={n} className={cn("grid min-h-13 content-center rounded-md px-2 py-1.5", unpaid[n] ? "bg-muted" : "border border-dashed border-border")}>
+            {unpaid[n] && (
+              <>
+                <span className="truncate text-xs text-muted-foreground">{formatDate(unpaid[n].due_date)}</span>
+                <span className="truncate text-sm font-medium tabular">{formatPeso(unpaid[n].amount_centavos)}</span>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
@@ -180,14 +201,14 @@ export function LenderPage({ id, lender, items, purchases, wallets, walletName, 
       </PageActions>
 
       <div className="grid gap-4 lg:col-start-1 lg:row-start-3 lg:gap-6">
-        <section className="grid gap-2 lg:gap-3 xl:grid-cols-2 xl:items-start">
+        <section className="grid gap-2 lg:gap-3 xl:grid-cols-2">
           <h2 className="font-semibold xl:col-span-2">Bills</h2>
           {unpaid.length === 0 && <Card className="text-sm text-muted-foreground xl:col-span-2">Nothing to pay. A new {loans ? "loan" : "purchase"} starts the next bill.</Card>}
-          {unpaid.map((b, n) => (
-            <Card key={b.id} className="grid gap-2">
+          {unpaid.map((b) => (
+            <Card key={b.id} className="grid content-start gap-3">
               <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-medium">{formatDate(b.due_date, true)}</p>
+                <div className="grid min-w-0 justify-items-start gap-0.5">
+                  <p className="truncate font-medium">{formatDate(b.due_date, true)}</p>
                   <Badge tone={b.due_date < today ? "danger" : b.due_date <= addDays(today, 3) ? "warn" : "default"}>
                     <RelativeDue date={b.due_date} today={today} />
                   </Badge>
@@ -195,20 +216,7 @@ export function LenderPage({ id, lender, items, purchases, wallets, walletName, 
                 <p className="font-semibold tabular">{formatPeso(b.amount_centavos)}</p>
               </div>
               <LateFeeNote due={b} />
-              {wallets.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  <Link href="/wallets" className="text-primary underline">Add a wallet</Link> to record payments.
-                </p>
-              ) : n === 0 || b.due_date <= today ? (
-                <PayForm id={b.id} amount={b.amount_centavos} title={lender.name} wallets={wallets} />
-              ) : (
-                <details>
-                  <summary className="-mb-2 flex min-h-9 cursor-pointer items-center text-sm font-medium text-primary">Pay early</summary>
-                  <div className="mt-3">
-                    <PayForm id={b.id} amount={b.amount_centavos} title={lender.name} wallets={wallets} />
-                  </div>
-                </details>
-              )}
+              <PayForm id={b.id} amount={b.amount_centavos} title={lender.name} wallets={wallets} />
               <LateFeeForm due={b} today={today} />
             </Card>
           ))}

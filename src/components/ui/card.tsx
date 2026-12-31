@@ -25,6 +25,16 @@ export function Progress({ value, over = false, className }: { value: number; ov
   );
 }
 
+/** How far along something is. Without an end there is only a line, as tall as the blocks, so cards with and without one match. */
+export function Track({ paid = 0, total, children }: { paid?: number; total?: number | null; children: React.ReactNode }) {
+  return (
+    <div className="grid gap-1.5">
+      {total ? <Steps paid={paid} total={total} /> : <span aria-hidden className="flex h-2 items-center"><span className="h-px w-full bg-border" /></span>}
+      <div className="flex justify-between gap-3 whitespace-nowrap text-xs text-muted-foreground tabular">{children}</div>
+    </div>
+  );
+}
+
 /** One block per installment, so each payment fills a block. Long schedules use a plain bar. */
 export function Steps({ paid, total }: { paid: number; total: number }) {
   if (total > 24) return <Progress value={(paid / total) * 100} />;

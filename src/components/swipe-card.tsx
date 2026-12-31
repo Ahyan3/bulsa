@@ -121,8 +121,8 @@ export function SwipeCard({
     );
 
   return (
-    <div ref={root} className="min-w-0">
-      <div {...swipe} className={cn("relative touch-pan-y max-lg:overflow-clip", className)}>
+    <div ref={root} className="h-full min-w-0">
+      <div {...swipe} className={cn("relative h-full touch-pan-y max-lg:overflow-clip", className)}>
         {tiles(start, "start")}
         <div
           onClickCapture={(e) => {
@@ -133,7 +133,7 @@ export function SwipeCard({
             setSide(null);
           }}
           style={offset ? { transform: `translateX(${offset}px)` } : undefined}
-          className={cn("relative z-1 bg-card", drag == null && "transition-transform duration-200 ease-out")}
+          className={cn("relative z-1 h-full bg-card", drag == null && "transition-transform duration-200 ease-out")}
         >
           {children}
         </div>
