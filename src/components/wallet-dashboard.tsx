@@ -21,7 +21,7 @@ import { Input, Label } from "@/components/ui/input";
 import type { ActivityRow } from "@/lib/activity";
 import { addDays, daysBetween, formatDate, manilaDate } from "@/lib/dates";
 import { balanceHistory, moneyMoved, periodsFor, type BalancePoint } from "@/lib/history";
-import { formatPeso } from "@/lib/money";
+import { byBalance, formatPeso } from "@/lib/money";
 import type { PayLater } from "@/lib/paylater";
 import { WALLET_TYPE_LABEL, type Wallet, type WalletType } from "@/lib/types";
 
@@ -173,6 +173,8 @@ export function WalletDashboard({ wallets, hidden, rows, today, since, later }: 
     return () => window.removeEventListener("hashchange", read);
   }, []);
 
+  // Only the list and the bar. Colors stay with their wallet when the order changes.
+  const sorted = byBalance(wallets);
   const positive = wallets.reduce((s, w) => s + Math.max(w.balance_centavos, 0), 0);
   const colorOf = new Map(wallets.map((w, n) => [w.id, color(n)]));
   const types = (Object.keys(WALLET_TYPE_LABEL) as WalletType[])
@@ -180,11 +182,12 @@ export function WalletDashboard({ wallets, hidden, rows, today, since, later }: 
       const list = wallets.filter((w) => w.type === type);
       return { type, color: color(n), count: list.length, total: list.reduce((s, w) => s + w.balance_centavos, 0) };
     })
-    .filter((t) => t.count > 0);
+    .filter((t) => t.count > 0)
+    .sort((a, b) => b.total - a.total);
   const byType = group === "type" && types.length > 1;
   const parts = byType
     ? types.map((t) => ({ id: t.type, name: WALLET_TYPE_LABEL[t.type], amount: t.total, color: t.color }))
-    : wallets.map((w) => ({ id: w.id, name: w.name, amount: w.balance_centavos, color: colorOf.get(w.id)! }));
+    : sorted.map((w) => ({ id: w.id, name: w.name, amount: w.balance_centavos, color: colorOf.get(w.id)! }));
 
   return (
     <>
@@ -232,7 +235,7 @@ export function WalletDashboard({ wallets, hidden, rows, today, since, later }: 
           </ul>
         ) : (
           <ul className="-mx-4 lg:-mx-2">
-            {wallets.map((w) => (
+            {sorted.map((w) => (
               <li key={w.id}>
                 <SwipeCard
                   name={w.name}

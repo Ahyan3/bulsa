@@ -4,13 +4,10 @@ import { createClient } from "@/lib/supabase/server";
 import { BrandLogo } from "@/components/brand-logo";
 import { must } from "@/lib/errors";
 import { plural } from "@/lib/utils";
-import { formatPeso } from "@/lib/money";
+import { byBalance, formatPeso } from "@/lib/money";
 import { addDays, formatDate, manilaToday, now, nextPayday } from "@/lib/dates";
 import { Card, CardTitle, Progress } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
-import { ActionForm } from "@/components/action-form";
-import { SubmitButton } from "@/components/submit-button";
-import { receiveAllowance } from "./actions";
 import { BillAmount, BillPayForm } from "@/components/bill-pay-form";
 import { DueLines } from "@/components/due-lines";
 import { PayForm, PayMinimumForm } from "@/components/pay-form";
@@ -22,7 +19,7 @@ import { MonthDues } from "@/components/month-dues";
 import { AddMenu } from "@/components/add-menu";
 import { SafeCard, type SafeLine } from "@/components/safe-card";
 import { ShortPlan } from "@/components/short-plan";
-import { ReceiveAmount } from "@/components/receive-amount";
+import { ReceiveAmount, ReceiveButton } from "@/components/receive-amount";
 import { PayWarnings } from "@/components/pay-warnings";
 import { Warning } from "@/components/warning";
 import { RelativeDue } from "@/components/due-badge";
@@ -355,7 +352,7 @@ export default async function Dashboard() {
             <Link href="/wallets" className="-my-2 py-2 text-sm font-medium text-primary">Dashboard</Link>
           </div>
           <ul aria-label="Wallets" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 lg:mx-0 lg:grid lg:grid-cols-1 lg:overflow-visible lg:p-0">
-            {wallets.map((w) => (
+            {byBalance(wallets).map((w) => (
               <li key={w.id} className="shrink-0 max-lg:w-40">
                 <Link href={`/wallets#${w.id}`} className="press flex items-center gap-2 rounded-xl border border-border bg-card py-2 pl-2 pr-3 shadow-sm hover:bg-muted/40 lg:gap-3 lg:pr-4">
                   <BrandLogo name={w.name} cash={w.type === "cash"} />
@@ -378,16 +375,12 @@ export default async function Dashboard() {
         {nextAllowance ? (
           <Card className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <ReceiveAmount a={nextAllowance} amount={nextAmount} className="-ml-2" />
+              <ReceiveAmount a={nextAllowance} amount={nextAmount} today={today} className="-ml-2" />
               <p className="text-xs text-muted-foreground">
                 {nextAllowance.name} · {formatDate(nextAllowance.next_date)} · <RelativeDue date={nextAllowance.next_date} today={today} />
               </p>
             </div>
-            <ActionForm action={receiveAllowance} success={`${nextAllowance.name} added to your wallet`}>
-              <input type="hidden" name="id" value={nextAllowance.id} />
-              <input type="hidden" name="next_date" value={nextAllowance.next_date} />
-              <SubmitButton variant="outline" pendingText="Adding…">Received</SubmitButton>
-            </ActionForm>
+            <ReceiveButton a={nextAllowance} amount={nextAmount} today={today} variant="outline" />
           </Card>
         ) : (
           <Link href="/allowance" className={buttonVariants({ variant: "outline" })}>Set up allowance</Link>

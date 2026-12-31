@@ -13,10 +13,10 @@ import { Badge, CARD, Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { FormDialog, PageActions } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
-import { ReceiveAmount } from "@/components/receive-amount";
+import { ReceiveAmount, ReceiveButton } from "@/components/receive-amount";
 import { SubmitButton } from "@/components/submit-button";
 import type { Allowance, Wallet } from "@/lib/types";
-import { addAllowance, deleteAllowance, receiveAllowance, setAllowanceAuto, skipAllowance, updateAllowance } from "../actions";
+import { addAllowance, deleteAllowance, setAllowanceAuto, skipAllowance, updateAllowance } from "../actions";
 import Link from "next/link";
 import { TAP_TOP } from "@/lib/utils";
 import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
@@ -184,7 +184,7 @@ export default async function AllowancePage() {
               </p>
             </div>
             <div className="shrink-0 text-right">
-              <ReceiveAmount a={a} amount={payAmounts[a.id]} className="text-lg" />
+              <ReceiveAmount a={a} amount={payAmounts[a.id]} today={today} className="text-lg" />
               {/* Always one line, so every schedule is the same size. */}
               <p className="flex h-5 items-center justify-end text-xs text-muted-foreground tabular">
                 {a.auto_amount && hasSalary ? (
@@ -204,11 +204,7 @@ export default async function AllowancePage() {
               </p>
               <p className="truncate text-xs text-muted-foreground">Every {daysText(a.schedule_days)}</p>
             </div>
-            <ActionForm action={receiveAllowance} success={`${a.name} added to ${walletName.get(a.wallet_id) ?? "your wallet"}`}>
-              <input type="hidden" name="id" value={a.id} />
-              <input type="hidden" name="next_date" value={a.next_date} />
-              <SubmitButton pendingText="Adding…">Received</SubmitButton>
-            </ActionForm>
+            <ReceiveButton a={a} amount={payAmounts[a.id]} today={today} />
           </div>
           {/* On phones these are behind a swipe, or a tap on the card. */}
           <div className="contents lg:flex lg:flex-wrap lg:gap-x-6 lg:border-t lg:border-border lg:pt-2">

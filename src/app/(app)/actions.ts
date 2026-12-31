@@ -5,7 +5,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { dbErrorText, FormError, must, passwordErrorText } from "@/lib/errors";
 import { formatPeso, parsePeso } from "@/lib/money";
-import { DEFAULT_LENDERS, EXPENSE_CATEGORIES, FIX_ONLY, type Frequency, type ToastMessage } from "@/lib/types";
+import { DEFAULT_LENDERS, EXPENSE_CATEGORIES, FIX_ONLY, type Frequency, type ReceivedPay, type ToastMessage } from "@/lib/types";
 import { WALLET_CHOICES } from "@/lib/brands";
 import { getActiveBills, getCategoryLimits, getOutlook, getSettings, getSpending, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
 import { amountOn } from "@/lib/ahead";
@@ -413,23 +413,55 @@ export async function receiveAllowance(_prev: ActionState, fd: FormData): Promis
     const supabase = await createClient();
     const typed = str(fd, "amount") ? money(fd, "amount", "Amount received") : null;
     if (typed === 0) throw new FormError("Amount must be more than ₱0");
-    const a = typed == null ? null : must(await supabase.from("allowances").select("name,amount_centavos,next_amount_centavos,next_amount_from,auto_amount").eq("id", id).maybeSingle());
-    if (typed == null || !a || (!a.auto_amount && typed === amountOn(a, from))) {
-      const amount = await autoAmountFor(supabase, id);
-      check((await supabase.rpc("receive_allowance", { p_allowance_id: id, p_next_date: from, p_amount: amount })).error);
-      return refresh();
-    }
-    const got = await supabase.rpc("receive_allowance", { p_allowance_id: id, p_next_date: from, p_amount: typed });
+    const a = must(await supabase.from("allowances").select("name,wallet_id,amount_centavos,next_amount_centavos,next_amount_from,auto_amount").eq("id", id).maybeSingle());
+    if (!a) throw new FormError("This schedule is gone. Refresh the page.");
+    // A tap on an old page, or a second one after the schedule moved, must not add the next payday too.
+    if (from > manilaToday() && str(fd, "early") !== "yes") throw new FormError(`The ${formatDate(from)} pay isn't due yet. If it came early, refresh the page and tap Received.`);
+
+    const other = typed != null && (a.auto_amount || typed !== amountOn(a, from));
+    const got = await supabase.rpc("receive_allowance", { p_allowance_id: id, p_next_date: from, p_amount: other ? typed : await autoAmountFor(supabase, id) });
     check(got.error);
+    const to: string = got.data;
     // Receiving also saves the amount as the usual one. This one is only for that payday, so the usual one goes back.
-    const back = await supabase.from("allowances").update({ amount_centavos: a.amount_centavos }).eq("id", id).eq("next_date", got.data).select("id");
+    const back = other ? await supabase.from("allowances").update({ amount_centavos: a.amount_centavos }).eq("id", id).eq("next_date", to).select("id") : null;
+    const { data: income } = await supabase
+      .from("transactions")
+      .select("id,amount_centavos")
+      .eq("wallet_id", a.wallet_id)
+      .eq("type", "income")
+      .eq("category", "allowance")
+      .eq("note", a.name)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
     refresh();
-    const text = `${formatPeso(typed)} received for ${a.name}`;
-    if (back.error || !back.data.length) {
+    const text = income ? `${formatPeso(income.amount_centavos)} received for ${a.name}` : `${a.name} received`;
+    const undo = income ? { allowance: id, transaction: income.id, from, to } : undefined;
+    if (back && (back.error || !back.data.length)) {
       console.error("usual amount not put back", back.error?.code, back.error?.message);
-      return { text, detail: "Your usual amount changed too. Tap Edit on Allowance to set it back." };
+      return { text, detail: "Your usual amount changed too. Tap Edit on Allowance to set it back.", undo };
     }
-    return { text, detail: `Next ${formatDate(got.data)}${a.auto_amount ? "" : `, back to ${formatPeso(amountOn(a, got.data))}`}.` };
+    return { text, detail: `Next ${formatDate(to)}${a.auto_amount ? "" : `, ${formatPeso(amountOn(a, to))}`}.`, undo };
+  });
+}
+
+/** Takes back a payday that was just received: the money leaves the wallet and the schedule returns to that date. */
+export async function undoReceive(pay: ReceivedPay): Promise<ActionState> {
+  return run(async () => {
+    const { allowance, transaction, from, to } = pay;
+    if (!DATE_RE.test(from) || !DATE_RE.test(to)) throw new FormError("Something went wrong. Try again.");
+    const supabase = await createClient();
+    const moveDate = (was: string, date: string) => supabase.from("allowances").update({ next_date: date }).eq("id", allowance).eq("next_date", was).select("id");
+    // The date first: it only moves once, so a second tap can't take the money back twice.
+    if (!must(await moveDate(to, from))?.length) throw new FormError("This pay was changed since. Check Allowance and Activity.");
+    const { error } = await supabase.rpc("delete_transaction", { p_id: transaction });
+    if (error) {
+      const again = await moveDate(from, to);
+      if (again.error) console.error("date not put back after a failed undo", again.error.code, again.error.message);
+      check(error);
+    }
+    refresh();
+    return { text: "Undone", detail: `The ${formatDate(from)} pay is waiting again.` };
   });
 }
 
