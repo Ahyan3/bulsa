@@ -41,8 +41,9 @@ export function PaymentsView({ header, actions, children }: { header: React.Reac
     history.replaceState(null, "", next === "all" ? location.pathname : `#${next}`);
   }
 
+  // The space at the end keeps the + button off the last card.
   return (
-    <div data-show={show} className="relative grid gap-4">
+    <div data-show={show} className="relative grid gap-4 pb-12">
       {header}
       <div role="group" aria-label="Show" className="flex gap-2 lg:w-80">
         {TABS.map((t) => (

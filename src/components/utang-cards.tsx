@@ -93,7 +93,7 @@ export function UtangItem({ r, wallets, today }: { r: UtangRow; wallets: Wallet[
   );
 }
 
-export function AddUtang({ lenders, owed, outlook, cap, today }: {
+export function AddUtangForm({ lenders, owed, outlook, cap, today }: {
   lenders: Lender[];
   /** Lenders with something unpaid. */
   owed: Set<string>;
@@ -101,67 +101,63 @@ export function AddUtang({ lenders, owed, outlook, cap, today }: {
   cap: number;
   today: string;
 }) {
-  return (
-    <FormDialog label="Add utang" primary compact>
-      {lenders.length === 0 ? (
-        <div className="grid gap-3">
-          <p className="text-sm text-muted-foreground">
-            Start with the usual lenders: TikTok, SPayLater, GCash, Maya, JuanHand, BillEase and Mr. Cash. You can remove any you don&apos;t use.
-          </p>
-          <ActionForm action={addDefaultLenders} success="Lenders added">
-            <SubmitButton className="w-full">Add usual lenders</SubmitButton>
-          </ActionForm>
-        </div>
-      ) : (
-        <ActionForm action={createUtang} className="grid grid-cols-2 gap-3">
-          <ImageAutofill kind="utang" />
-          <LogoPicker
-            name="lender_id"
-            label="Lender"
-            placeholder="Choose…"
-            options={lenders.map((l) => ({ value: l.id, label: l.name, hidden: owed.has(l.id) }))}
-            hiddenLabel="Show lenders I already owe"
-            className="col-span-2"
-          />
-          <Label className="col-span-2">
-            What is it for
-            <Input name="title" required maxLength={100} placeholder="Earbuds order, GLoan Dec" />
-          </Label>
-          <Label>
-            Borrowed (₱)
-            <Input name="principal" inputMode="decimal" required placeholder="3,000.00" className="tabular" />
-          </Label>
-          <Label>
-            Total to pay (₱)
-            <Input name="total" inputMode="decimal" required placeholder="3,420.00" className="tabular" />
-          </Label>
-          <Choices
-            name="frequency"
-            label="Pay every"
-            defaultValue="monthly"
-            options={[{ value: "monthly", label: "Month" }, { value: "15d", label: "15 days" }, { value: "30d", label: "30 days" }]}
-            className="col-span-2"
-          />
-          <Label className="col-span-2">
-            Installments
-            <Input name="count" type="number" inputMode="numeric" min={1} max={120} defaultValue={3} required />
-          </Label>
-          <Label>
-            Borrowed on
-            <Input name="start_date" type="date" defaultValue={today} required />
-          </Label>
-          <Label>
-            First due date
-            <Input name="first_due_date" type="date" required />
-          </Label>
-          <p className="col-span-2 text-xs text-muted-foreground">
-            Copy what the lender&apos;s app shows. The total is split evenly, and the last installment takes any extra centavos.
-          </p>
-          <UtangCheck outlook={outlook} cap={cap} today={today} />
-          <SubmitButton className="col-span-2">Add utang</SubmitButton>
-        </ActionForm>
-      )}
-    </FormDialog>
+  return lenders.length === 0 ? (
+    <div className="grid gap-3">
+      <p className="text-sm text-muted-foreground">
+        Start with the usual lenders: TikTok, SPayLater, GCash, Maya, JuanHand, BillEase and Mr. Cash. You can remove any you don&apos;t use.
+      </p>
+      <ActionForm action={addDefaultLenders} success="Lenders added">
+        <SubmitButton className="w-full">Add usual lenders</SubmitButton>
+      </ActionForm>
+    </div>
+  ) : (
+    <ActionForm action={createUtang} className="grid grid-cols-2 gap-3">
+      <ImageAutofill kind="utang" />
+      <LogoPicker
+        name="lender_id"
+        label="Lender"
+        placeholder="Choose…"
+        options={lenders.map((l) => ({ value: l.id, label: l.name, hidden: owed.has(l.id) }))}
+        hiddenLabel="Show lenders I already owe"
+        className="col-span-2"
+      />
+      <Label className="col-span-2">
+        What is it for
+        <Input name="title" required maxLength={100} placeholder="Earbuds order, GLoan Dec" />
+      </Label>
+      <Label>
+        Borrowed (₱)
+        <Input name="principal" inputMode="decimal" required placeholder="3,000.00" className="tabular" />
+      </Label>
+      <Label>
+        Total to pay (₱)
+        <Input name="total" inputMode="decimal" required placeholder="3,420.00" className="tabular" />
+      </Label>
+      <Choices
+        name="frequency"
+        label="Pay every"
+        defaultValue="monthly"
+        options={[{ value: "monthly", label: "Month" }, { value: "15d", label: "15 days" }, { value: "30d", label: "30 days" }]}
+        className="col-span-2"
+      />
+      <Label className="col-span-2">
+        Installments
+        <Input name="count" type="number" inputMode="numeric" min={1} max={120} defaultValue={3} required />
+      </Label>
+      <Label>
+        Borrowed on
+        <Input name="start_date" type="date" defaultValue={today} required />
+      </Label>
+      <Label>
+        First due date
+        <Input name="first_due_date" type="date" required />
+      </Label>
+      <p className="col-span-2 text-xs text-muted-foreground">
+        Copy what the lender&apos;s app shows. The total is split evenly, and the last installment takes any extra centavos.
+      </p>
+      <UtangCheck outlook={outlook} cap={cap} today={today} />
+      <SubmitButton className="col-span-2">Add utang</SubmitButton>
+    </ActionForm>
   );
 }
 
