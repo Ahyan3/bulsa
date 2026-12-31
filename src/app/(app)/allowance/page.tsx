@@ -13,6 +13,7 @@ import { Badge, CARD, Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { FormDialog, PageActions } from "@/components/modal";
 import { ActionForm } from "@/components/action-form";
+import { ReceiveAmount } from "@/components/receive-amount";
 import { SubmitButton } from "@/components/submit-button";
 import type { Allowance, Wallet } from "@/lib/types";
 import { addAllowance, deleteAllowance, receiveAllowance, setAllowanceAuto, skipAllowance, updateAllowance } from "../actions";
@@ -129,7 +130,7 @@ export default async function AllowancePage() {
       <LoadedAt at={now()} />
       <header className="lg:col-span-full lg:mb-2 lg:pr-60">
         <h1 className="text-2xl font-bold tracking-tight">Allowance</h1>
-        <p className="text-sm text-muted-foreground">Tap Received when it lands. It goes into the wallet and the next date moves forward.</p>
+        <p className="text-sm text-muted-foreground">Tap Received when it lands. Got a different amount? Tap the amount instead.</p>
       </header>
 
       <PayWarnings problems={problems} fix amounts={payAmounts} className="lg:col-span-full" />
@@ -183,9 +184,7 @@ export default async function AllowancePage() {
               </p>
             </div>
             <div className="shrink-0 text-right">
-              <p className="text-lg font-semibold tabular">
-                {formatPeso(a.auto_amount && hasSalary ? perPayout : amountOn(a, a.next_date))}
-              </p>
+              <ReceiveAmount a={a} amount={payAmounts[a.id]} className="text-lg" />
               {/* Always one line, so every schedule is the same size. */}
               <p className="flex h-5 items-center justify-end text-xs text-muted-foreground tabular">
                 {a.auto_amount && hasSalary ? (

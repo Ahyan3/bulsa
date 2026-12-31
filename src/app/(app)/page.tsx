@@ -22,6 +22,7 @@ import { MonthDues } from "@/components/month-dues";
 import { AddMenu } from "@/components/add-menu";
 import { SafeCard, type SafeLine } from "@/components/safe-card";
 import { ShortPlan } from "@/components/short-plan";
+import { ReceiveAmount } from "@/components/receive-amount";
 import { PayWarnings } from "@/components/pay-warnings";
 import { Warning } from "@/components/warning";
 import { RelativeDue } from "@/components/due-badge";
@@ -377,7 +378,7 @@ export default async function Dashboard() {
         {nextAllowance ? (
           <Card className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="font-semibold tabular">{formatPeso(nextAmount)}</p>
+              <ReceiveAmount a={nextAllowance} amount={nextAmount} className="-ml-2" />
               <p className="text-xs text-muted-foreground">
                 {nextAllowance.name} · {formatDate(nextAllowance.next_date)} · <RelativeDue date={nextAllowance.next_date} today={today} />
               </p>

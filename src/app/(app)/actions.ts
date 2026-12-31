@@ -8,6 +8,7 @@ import { formatPeso, parsePeso } from "@/lib/money";
 import { DEFAULT_LENDERS, EXPENSE_CATEGORIES, FIX_ONLY, type Frequency, type ToastMessage } from "@/lib/types";
 import { WALLET_CHOICES } from "@/lib/brands";
 import { getActiveBills, getCategoryLimits, getOutlook, getSettings, getSpending, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
+import { amountOn } from "@/lib/ahead";
 import { checkLoan, lowText } from "@/lib/borrow";
 import { monthLabel, suggestedAllowance, utangCap } from "@/lib/budget";
 import { billDueDay, billsInMonth } from "@/lib/bills";
@@ -410,9 +411,25 @@ export async function receiveAllowance(_prev: ActionState, fd: FormData): Promis
     const id = str(fd, "id");
     const from = date(fd, "next_date", "Next allowance date");
     const supabase = await createClient();
-    const amount = await autoAmountFor(supabase, id);
-    check((await supabase.rpc("receive_allowance", { p_allowance_id: id, p_next_date: from, p_amount: amount })).error);
+    const typed = str(fd, "amount") ? money(fd, "amount", "Amount received") : null;
+    if (typed === 0) throw new FormError("Amount must be more than ₱0");
+    const a = typed == null ? null : must(await supabase.from("allowances").select("name,amount_centavos,next_amount_centavos,next_amount_from,auto_amount").eq("id", id).maybeSingle());
+    if (typed == null || !a || (!a.auto_amount && typed === amountOn(a, from))) {
+      const amount = await autoAmountFor(supabase, id);
+      check((await supabase.rpc("receive_allowance", { p_allowance_id: id, p_next_date: from, p_amount: amount })).error);
+      return refresh();
+    }
+    const got = await supabase.rpc("receive_allowance", { p_allowance_id: id, p_next_date: from, p_amount: typed });
+    check(got.error);
+    // Receiving also saves the amount as the usual one. This one is only for that payday, so the usual one goes back.
+    const back = await supabase.from("allowances").update({ amount_centavos: a.amount_centavos }).eq("id", id).eq("next_date", got.data).select("id");
     refresh();
+    const text = `${formatPeso(typed)} received for ${a.name}`;
+    if (back.error || !back.data.length) {
+      console.error("usual amount not put back", back.error?.code, back.error?.message);
+      return { text, detail: "Your usual amount changed too. Tap Edit on Allowance to set it back." };
+    }
+    return { text, detail: `Next ${formatDate(got.data)}${a.auto_amount ? "" : `, back to ${formatPeso(amountOn(a, got.data))}`}.` };
   });
 }
 
