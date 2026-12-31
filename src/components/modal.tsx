@@ -79,7 +79,6 @@ export function FormDialog({
   title = label,
   variant = "row",
   primary,
-  compact,
   edits,
   icon,
   stay,
@@ -93,8 +92,6 @@ export function FormDialog({
   variant?: "row" | "link" | "tile";
   /** The one thing to do on this page: filled in on a computer, where rows are buttons. */
   primary?: boolean;
-  /** A small filled button on phones too, for one that sits beside the title. */
-  compact?: boolean;
   /** Changes something that exists, so on a computer the button has no plus. */
   edits?: boolean;
   /** Path of the icon on a tile. */
@@ -126,7 +123,6 @@ export function FormDialog({
                 "flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-left font-medium shadow-sm hover:bg-muted/40",
                 "lg:h-10 lg:w-fit lg:flex-row-reverse lg:justify-end lg:gap-2 lg:rounded-md lg:px-4 lg:py-0 lg:text-sm",
                 primary && "lg:border-primary lg:bg-primary lg:text-primary-foreground lg:hover:bg-primary/90",
-                compact && "max-lg:h-10 max-lg:w-fit max-lg:flex-row-reverse max-lg:gap-1.5 max-lg:rounded-md max-lg:border-primary max-lg:bg-primary max-lg:px-3 max-lg:py-0 max-lg:text-sm max-lg:text-primary-foreground max-[22rem]:px-2",
               )
             : "flex min-h-9 w-fit items-center text-sm font-medium text-primary hover:underline",
           className,
@@ -138,7 +134,7 @@ export function FormDialog({
           </svg>
         )}
         {label}
-        {variant === "row" && <span aria-hidden className={cn("text-xl leading-none text-muted-foreground", primary && "lg:text-primary-foreground", compact && "max-lg:text-primary-foreground max-[22rem]:hidden", edits && "lg:hidden")}>+</span>}
+        {variant === "row" && <span aria-hidden className={cn("text-xl leading-none text-muted-foreground", primary && "lg:text-primary-foreground", edits && "lg:hidden")}>+</span>}
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title={title} stay={stay} typeFirst>
         {children}

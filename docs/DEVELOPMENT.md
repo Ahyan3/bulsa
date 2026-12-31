@@ -52,7 +52,7 @@ How each part of Bulsa works, where its code is, and the rules to keep when chan
 One set of pages. Below 1024px wide (Tailwind `lg`) it is the phone layout and Android app: one column over a bottom bar. From `lg` the bar becomes a sidebar and pages use columns, all through `lg:`/`xl:` classes, so a change to one doesn't move the other.
 
 - Column wrappers are `contents lg:grid`: on phones their children sit in the page's own grid, in source order.
-- A page's main buttons go in `<PageActions>`: rows on phones, top right on a computer. On Payments the Add buttons are beside the title on phones too (`compact` on `FormDialog`).
+- A page's main buttons go in `<PageActions>`: rows on phones, top right on a computer. Home and Payments have a round + button at the bottom right instead (`PlusMenu` in `src/components/add-menu.tsx`).
 
 ## Swiping (phone layout)
 

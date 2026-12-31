@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { AddBill, BillItem, FinishedBills, type BillPayment } from "@/components/bill-cards";
+import { PlusMenu } from "@/components/add-menu";
+import { AddBillForm, BillItem, FinishedBills, type BillPayment } from "@/components/bill-cards";
 import { LoadedAt } from "@/components/connection";
 import { AddCreditLine, CreditLineItem } from "@/components/credit-lines";
 import { LoanFinder } from "@/components/loan-finder";
-import { FormDialog } from "@/components/modal";
+import { FormDialog, PageActions } from "@/components/modal";
 import { PaymentsView } from "@/components/payments-view";
 import { Card } from "@/components/ui/card";
-import { AddUtang, UtangExtras, UtangItem, type UtangRow } from "@/components/utang-cards";
+import { AddUtangForm, UtangExtras, UtangItem, type UtangRow } from "@/components/utang-cards";
 import { billDues, billPaymentsLeft, nextBillDate } from "@/lib/bills";
 import type { Outlook } from "@/lib/borrow";
 import { dueNow, monthLabel, utangCap, type Due } from "@/lib/budget";
@@ -139,7 +140,7 @@ export default async function PaymentsPage() {
         <>
           <LoadedAt at={now()} />
           <header>
-            <h1 className="text-2xl font-bold tracking-tight max-lg:leading-10">Payments</h1>
+            <h1 className="text-2xl font-bold tracking-tight">Payments</h1>
             <dl className="min-h-10 text-sm text-muted-foreground tabular">
               <div className={`flex gap-1.5 ${NOT_IN_BILLS}`}>
                 <dt className={NOT_IN_UTANG}>Utang:</dt>
@@ -154,29 +155,35 @@ export default async function PaymentsPage() {
         </>
       }
       actions={
-        // The Add buttons are beside the title on phones too. The loan finder is a row there.
-        <div className="contents lg:absolute lg:right-0 lg:top-0 lg:flex lg:gap-2">
+        <>
           {lenders.length > 0 && (
-            <div className={UTANG_ONLY}>
-              <FormDialog label="Need a loan? Find the best app" title="Find the best loan" worksOffline>
-                <LoanFinder
-                  lenders={lenders.map((l) => ({ id: l.id, name: l.name, kind: l.kind, available: available.get(l.id) ?? null, known: rates.get(l.id) }))}
-                  outlook={outlook}
-                  today={today}
-                  cap={cap}
-                />
-              </FormDialog>
+            <div className={`contents ${UTANG_ONLY}`}>
+              <PageActions>
+                <FormDialog label="Need a loan? Find the best app" title="Find the best loan" worksOffline>
+                  <LoanFinder
+                    lenders={lenders.map((l) => ({ id: l.id, name: l.name, kind: l.kind, available: available.get(l.id) ?? null, known: rates.get(l.id) }))}
+                    outlook={outlook}
+                    today={today}
+                    cap={cap}
+                  />
+                </FormDialog>
+              </PageActions>
             </div>
           )}
-          <div className="flex gap-2 max-lg:absolute max-lg:right-0 max-lg:top-0">
-            <div className={NOT_IN_BILLS}>
-              <AddUtang lenders={lenders} owed={owed} outlook={outlook} cap={cap} today={today} />
-            </div>
-            <div className={NOT_IN_UTANG}>
-              <AddBill />
-            </div>
-          </div>
-        </div>
+          <PlusMenu
+            label="Add utang or a bill"
+            items={[
+              { key: "bill", label: "Add bill", title: "Add bill", icon: "M20 11.5a8 8 0 1 0-2.3 6.1M20 5v6.5h-6.5M12 8v4.5l3 1.5", body: <AddBillForm /> },
+              {
+                key: "utang",
+                label: "Add utang",
+                title: "Add utang",
+                icon: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
+                body: <AddUtangForm lenders={lenders} owed={owed} outlook={outlook} cap={cap} today={today} />,
+              },
+            ]}
+          />
+        </>
       }
     >
       {utangLeft > 0 && (
@@ -196,17 +203,17 @@ export default async function PaymentsPage() {
       <div className="grid gap-2 lg:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] lg:gap-4">
         {items.length === 0 && (
           <Card className={`text-sm text-muted-foreground lg:col-span-full ${ALL_ONLY}`}>
-            {paidOff.length + finished.length > 0 ? "Nothing left to pay. Nice." : "Nothing to pay yet. Open Add utang or Add bill to log one."}
+            {paidOff.length + finished.length > 0 ? "Nothing left to pay. Nice." : "Nothing to pay yet. Tap + to add an utang or a bill."}
           </Card>
         )}
         {noUtang && (
           <Card className={`text-sm text-muted-foreground lg:col-span-full ${UTANG_ONLY}`}>
-            {paidOff.length > 0 ? "All paid off. Nice." : "No loans or installments yet. Open Add utang to log one."}
+            {paidOff.length > 0 ? "All paid off. Nice." : "No loans or installments yet. Tap + to add one."}
           </Card>
         )}
         {bills.length === 0 && (
           <Card className={`text-sm text-muted-foreground lg:col-span-full ${BILLS_ONLY}`}>
-            {finished.length > 0 ? "Every bill is finished. Nice." : "No bills yet. Open Add bill to log one, like a subscription or rent. It will count in Safe to spend and Next dues."}
+            {finished.length > 0 ? "Every bill is finished. Nice." : "No bills yet. Tap + to add one, like a subscription or rent. It will count in Safe to spend and Next dues."}
           </Card>
         )}
         {items.map((i) => (

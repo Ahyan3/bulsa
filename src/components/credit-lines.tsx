@@ -149,7 +149,7 @@ export function AddCreditLine({ lines, lenders, owed }: {
   return (
     <FormDialog label="Add credit line (GCredit, Maya Credit)">
       {lenders.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Add your lenders first, under Add utang.</p>
+        <p className="text-sm text-muted-foreground">Add your lenders first: tap +, then Add utang.</p>
       ) : (
         <ActionForm action={addCreditLine} resetOnSuccess success="Credit line added" className="grid grid-cols-2 gap-3">
           <ImageAutofill kind="credit_line" />

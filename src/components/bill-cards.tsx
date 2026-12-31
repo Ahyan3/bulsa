@@ -186,14 +186,12 @@ export function BillItem({ b, payments, wallets, today }: { b: Bill; payments: B
   );
 }
 
-export function AddBill() {
+export function AddBillForm() {
   return (
-    <FormDialog label="Add bill" primary compact>
-      <ActionForm action={addBill} resetOnSuccess className="grid grid-cols-2 gap-3">
-        <BillFields />
-        <SubmitButton className="col-span-2">Add bill</SubmitButton>
-      </ActionForm>
-    </FormDialog>
+    <ActionForm action={addBill} resetOnSuccess className="grid grid-cols-2 gap-3">
+      <BillFields />
+      <SubmitButton className="col-span-2">Add bill</SubmitButton>
+    </ActionForm>
   );
 }
 
