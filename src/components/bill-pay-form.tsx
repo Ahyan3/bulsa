@@ -30,7 +30,11 @@ export function BillPayForm({ bill, wallets }: { bill: Bill; wallets: Wallet[] }
 export function BillAmount({ bill, wallets }: { bill: Bill; wallets: Wallet[] }) {
   const today = manilaToday();
   return (
-    <AmountButton amount={formatPeso(bill.amount_centavos)} name={bill.name}>
+    <AmountButton
+      amount={formatPeso(bill.amount_centavos)}
+      label={`${formatPeso(bill.amount_centavos)}. Pay a different amount for ${bill.name}`}
+      title={`Pay ${bill.name}`}
+    >
       <ActionForm action={payBill} success={`${bill.name} paid`} className="relative grid gap-3">
         <input type="hidden" name="id" value={bill.id} />
         <input type="hidden" name="due_date" value={bill.next_due_date} />
