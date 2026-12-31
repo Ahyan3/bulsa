@@ -16,7 +16,7 @@ const OPENS: Record<string, Show> = { utang: "utang", bills: "bills", available:
  * Everything is in the page already and the filter only hides, so it works offline and changes at once.
  * `data-show` is what the page's `in-data-[show=…]` classes follow.
  */
-export function PaymentsView({ top, children }: { top: React.ReactNode; children: React.ReactNode }) {
+export function PaymentsView({ header, actions, children }: { header: React.ReactNode; actions: React.ReactNode; children: React.ReactNode }) {
   const [{ show, jump }, setView] = useState<{ show: Show; jump: string }>({ show: "all", jump: "" });
 
   // Next keeps this page when you leave, and runs this again when you come back.
@@ -43,7 +43,7 @@ export function PaymentsView({ top, children }: { top: React.ReactNode; children
 
   return (
     <div data-show={show} className="relative grid gap-4">
-      {top}
+      {header}
       <div role="group" aria-label="Show" className="flex gap-2 lg:w-80">
         {TABS.map((t) => (
           <button
@@ -60,6 +60,7 @@ export function PaymentsView({ top, children }: { top: React.ReactNode; children
           </button>
         ))}
       </div>
+      {actions}
       <div className={cn("grid gap-4 lg:items-start lg:gap-6", show === "utang" && "lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]")}>{children}</div>
     </div>
   );

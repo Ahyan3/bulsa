@@ -7,9 +7,9 @@ import { FormDialog, PageActions } from "@/components/modal";
 import { PaymentsView } from "@/components/payments-view";
 import { Card } from "@/components/ui/card";
 import { AddUtang, UtangExtras, UtangItem, type UtangRow } from "@/components/utang-cards";
-import { billPaymentsLeft, billsInMonth } from "@/lib/bills";
+import { billDues, billPaymentsLeft, nextBillDate } from "@/lib/bills";
 import type { Outlook } from "@/lib/borrow";
-import { utangCap, type Due } from "@/lib/budget";
+import { dueNow, monthLabel, utangCap, type Due } from "@/lib/budget";
 import { availableCredit, lendersOwed } from "@/lib/credit";
 import { getSettings, PAY_COLUMNS } from "@/lib/data";
 import { formatDate, manilaToday, now } from "@/lib/dates";
@@ -74,7 +74,9 @@ export default async function PaymentsPage() {
 
   const unpaid = active.flatMap((r) => r.installments.filter((i) => i.status !== "paid"));
   const utangLeft = [...unpaid.map((i) => i.amount_centavos), ...creditLines.map((c) => c.balance_centavos)].reduce((s, n) => s + n, 0);
-  const billsLeft = billsInMonth(bills, today.slice(0, 7));
+  // This month's, or next month's once these are paid, like the card on Home.
+  const month = today.slice(0, 7);
+  const billsNow = dueNow([], bills.flatMap((b) => billDues(b, nextBillDate(today, 31, 1)).map((d) => ({ due_date: d.date, amount_centavos: b.amount_centavos }))), month);
 
   const credit = availableCredit(
     lenders.map((l) => ({ ...l, credit_limit_centavos: l.credit_limit_centavos ?? null })),
@@ -129,16 +131,16 @@ export default async function PaymentsPage() {
   const noUtang = active.length === 0 && creditLines.length === 0;
 
   const utangLine = utangLeft > 0 ? `${formatPeso(utangLeft)} left to pay` : "Nothing left to pay";
-  const billLine = billsLeft > 0 ? `${formatPeso(billsLeft)} still due this month` : "Nothing more due this month";
+  const billLine = billsNow.bills === 0 ? "Nothing due soon" : `${formatPeso(billsNow.bills)} ${billsNow.month === month ? "still due this month" : `due in ${monthLabel(billsNow.month)}`}`;
 
   return (
     <PaymentsView
-      top={
+      header={
         <>
           <LoadedAt at={now()} />
           <header>
             <h1 className="text-2xl font-bold tracking-tight">Payments</h1>
-            <dl className="text-sm text-muted-foreground tabular">
+            <dl className="min-h-10 text-sm text-muted-foreground tabular">
               <div className={`flex gap-1.5 ${NOT_IN_BILLS}`}>
                 <dt className={NOT_IN_UTANG}>Utang:</dt>
                 <dd>{utangLine}</dd>
@@ -149,27 +151,29 @@ export default async function PaymentsPage() {
               </div>
             </dl>
           </header>
-          <PageActions>
-            {lenders.length > 0 && (
-              <div className={UTANG_ONLY}>
-                <FormDialog label="Need a loan? Find the best app" title="Find the best loan" worksOffline>
-                  <LoanFinder
-                    lenders={lenders.map((l) => ({ id: l.id, name: l.name, kind: l.kind, available: available.get(l.id) ?? null, known: rates.get(l.id) }))}
-                    outlook={outlook}
-                    today={today}
-                    cap={cap}
-                  />
-                </FormDialog>
-              </div>
-            )}
-            <div className={NOT_IN_BILLS}>
-              <AddUtang lenders={lenders} owed={owed} outlook={outlook} cap={cap} today={today} />
-            </div>
-            <div className={NOT_IN_UTANG}>
-              <AddBill />
-            </div>
-          </PageActions>
         </>
+      }
+      actions={
+        <PageActions>
+          {lenders.length > 0 && (
+            <div className={UTANG_ONLY}>
+              <FormDialog label="Need a loan? Find the best app" title="Find the best loan" worksOffline>
+                <LoanFinder
+                  lenders={lenders.map((l) => ({ id: l.id, name: l.name, kind: l.kind, available: available.get(l.id) ?? null, known: rates.get(l.id) }))}
+                  outlook={outlook}
+                  today={today}
+                  cap={cap}
+                />
+              </FormDialog>
+            </div>
+          )}
+          <div className={NOT_IN_BILLS}>
+            <AddUtang lenders={lenders} owed={owed} outlook={outlook} cap={cap} today={today} />
+          </div>
+          <div className={NOT_IN_UTANG}>
+            <AddBill />
+          </div>
+        </PageActions>
       }
     >
       {utangLeft > 0 && (
