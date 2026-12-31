@@ -54,7 +54,7 @@ export function planDebts(utangs: PlanUtang[], lines: PlanLine[]): PlanDebt[] {
       const lender = u.lender?.name ?? u.title;
       return { id: u.id, name: u.monthly_bills ? lender : u.title, lender, href: `/utang/${u.id}`, left: total(dues), dues: dues.sort(byDate), revolving: false };
     }),
-    ...lines.map((c) => ({ id: c.id, name: c.name, lender: c.lender?.name ?? c.name, href: "/utang#credit-lines", left: c.balance_centavos, dues: lineDues(c), revolving: true })),
+    ...lines.map((c) => ({ id: c.id, name: c.name, lender: c.lender?.name ?? c.name, href: `/payments#${c.id}`, left: c.balance_centavos, dues: lineDues(c), revolving: true })),
   ]
     .filter((d) => d.left > 0)
     .sort((a, b) => Number(b.revolving) - Number(a.revolving) || a.left - b.left || a.name.localeCompare(b.name));

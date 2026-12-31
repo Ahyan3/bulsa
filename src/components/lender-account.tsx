@@ -29,7 +29,7 @@ const deleteNote = (name: string) =>
   `Removes every ${name} bill and ${isPayLater(name) ? "purchase" : "loan"}. What you logged and past payments stay in Activity, and wallet balances stay as they are.`;
 const sum = (rows: BillRow[]) => rows.reduce((s, i) => s + i.amount_centavos, 0);
 
-/** A lender in the Utang list: what each coming month asks for, like the lender's own app. */
+/** A lender on Payments: what each coming month asks for, like the lender's own app. */
 export function LenderCard({ id, name, bills, wallets, today }: { id: string; name: string; bills: UnpaidBill[]; wallets: Wallet[]; today: string }) {
   const unpaid = bills.filter((b) => b.status !== "paid").sort(byDate);
   const next = unpaid[0];
@@ -77,7 +77,7 @@ export function LenderCard({ id, name, bills, wallets, today }: { id: string; na
   );
 }
 
-/** What every card in the Utang list shows: what is left, how far along it is, and the next three dues side by side. */
+/** What every card on Payments shows: what is left, how far along it is, and the next three dues side by side. */
 export function UtangCard({ title, lender, detail, unpaid, paid, total, today }: {
   title: string;
   lender: string;
@@ -165,7 +165,7 @@ export function LenderPage({ id, lender, items, purchases, wallets, walletName, 
   return (
     <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
       <LoadedAt at={now()} />
-      <Link href="/utang" className="flex min-h-9 w-fit items-center text-sm font-medium text-primary hover:underline lg:col-span-2 lg:-mb-4">← Utang</Link>
+      <Link href="/payments#utang" className="flex min-h-9 w-fit items-center text-sm font-medium text-primary hover:underline lg:col-span-2 lg:-mb-4">← Payments</Link>
       <header className="flex items-center gap-3 lg:col-span-2">
         <BrandLogo name={lender.name} size="lg" />
         <div className="min-w-0">

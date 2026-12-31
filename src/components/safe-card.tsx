@@ -8,7 +8,7 @@ import { useToday } from "@/lib/connection";
 import { daysBetween, formatDate } from "@/lib/dates";
 import { formatPeso } from "@/lib/money";
 import { lookAhead, type Ahead, type Dated } from "@/lib/ahead";
-import { monthLabel } from "@/lib/budget";
+import { monthLabel, type DueNow } from "@/lib/budget";
 import { usePickedMonth } from "@/components/picked-month";
 import type { MonthProjection } from "@/lib/projection";
 import { cn } from "@/lib/utils";
@@ -17,7 +17,7 @@ export type SafeLine = { key: string; name: string; date: string; amount: number
 
 /** What can be spent a day so the money also lasts through the tight days later. Without an allowance schedule it is only what is left after the next 30 days of dues. On tap, exactly how it was worked out. A month tapped in Dues by month shows what would be left then instead. */
 export function SafeCard({
-  utang,
+  due,
   balance,
   lines,
   buffer,
@@ -29,8 +29,8 @@ export function SafeCard({
   pays,
   dues,
 }: {
-  /** Still to pay this month, or in the next month with some. On the front of the card. */
-  utang: { month: string; amount: number };
+  /** Utang and bills still to pay this month, or in the next month with some. On the front of the card. */
+  due: DueNow;
   balance: number;
   lines: SafeLine[];
   buffer: number;
@@ -49,8 +49,8 @@ export function SafeCard({
   const [open, setOpen] = useState(false);
   const today = useToday(serverToday);
   const { projection, projections, setPicked } = usePickedMonth();
-  const due = lines.reduce((s, l) => s + l.amount, 0);
-  const safe = balance - due - buffer;
+  const soon = lines.reduce((s, l) => s + l.amount, 0);
+  const safe = balance - soon - buffer;
   const days = Math.max(daysBetween(today, until), 1);
 
   if (projection) {
@@ -58,12 +58,12 @@ export function SafeCard({
     return <ProjectedCard {...{ projection, months, balance, buffer, hasPay, creditLines }} onBack={() => setPicked(null)} />;
   }
   const ahead = payday ? lookAhead({ balance: balance - buffer, pays, dues, today }) : null;
-  if (ahead) return <AheadCard {...{ utang, ahead, pays, dues, balance, buffer, lines, until, today, creditLines }} />;
+  if (ahead) return <AheadCard {...{ due, ahead, pays, dues, balance, buffer, lines, until, today, creditLines }} />;
 
   return (
     <>
       <BankCard
-        utang={utang}
+        due={due}
         today={today}
         balance={balance}
         short={safe < 0}
@@ -72,7 +72,7 @@ export function SafeCard({
         note={safe > 0 && `About ${formatPeso(Math.floor(safe / days))} a day for ${days === 1 ? "1 day" : `${days} days`}`}
         facts={[
           { label: "In your wallets", amount: balance },
-          { label: "Due", amount: due },
+          { label: "Due", amount: soon },
           ...(buffer > 0 ? [{ label: "Buffer", amount: buffer }] : []),
         ]}
         onOpen={() => setOpen(true)}
@@ -101,9 +101,9 @@ type Fact = { label: string; amount: number };
 
 const FACE = "relative isolate col-start-1 row-start-1 grid content-between gap-3 overflow-hidden rounded-2xl bg-linear-to-br p-5 text-left text-white shadow-lg ring-1 ring-inset ring-white/15 backface-hidden lg:p-7";
 
-/** Looks like a bank card: teal, or red when short, and the same in light and dark. A tap turns it over: the utang to pay in front, safe to spend on the back. */
+/** Looks like a bank card: teal, or red when short, and the same in light and dark. A tap turns it over: what is due in front, safe to spend on the back. */
 function BankCard({
-  utang,
+  due,
   today,
   balance,
   short,
@@ -113,7 +113,7 @@ function BankCard({
   facts,
   onOpen,
 }: {
-  utang: { month: string; amount: number };
+  due: DueNow;
   today: string;
   balance: number;
   /** The rest is for the back. */
@@ -151,7 +151,11 @@ function BankCard({
             <rect width="40" height="30" rx="5" className="fill-coin" />
             <path d="M0 10h13M0 20h13M27 10h13M27 20h13M13 0v30M27 0v30M13 15h14" fill="none" stroke="#000" strokeOpacity="0.35" strokeWidth="1.25" />
           </svg>
-          <Headline title={utang.month <= today.slice(0, 7) ? "Utang this month" : `Utang in ${monthLabel(utang.month)}`} amount={utang.amount} />
+          <Headline
+            title={due.month <= today.slice(0, 7) ? "Due this month" : `Due in ${monthLabel(due.month)}`}
+            amount={due.utang + due.bills}
+            note={due.utang && due.bills ? `${formatPeso(due.utang)} utang + ${formatPeso(due.bills)} bills` : due.utang ? "All utang" : due.bills ? "All bills" : undefined}
+          />
           <Facts facts={[{ label: "In your wallets", amount: balance }, ...(short ? [{ label: title, amount }] : [])]} />
         </button>
 
@@ -221,7 +225,7 @@ function Facts({ facts }: { facts: Fact[] }) {
 }
 
 function AheadCard({
-  utang,
+  due,
   ahead,
   pays,
   dues,
@@ -232,7 +236,7 @@ function AheadCard({
   today,
   creditLines,
 }: {
-  utang: { month: string; amount: number };
+  due: DueNow;
   ahead: Ahead;
   pays: Dated[];
   dues: Dated[];
@@ -265,7 +269,7 @@ function AheadCard({
   return (
     <>
       <BankCard
-        utang={utang}
+        due={due}
         today={today}
         balance={balance}
         short={short}

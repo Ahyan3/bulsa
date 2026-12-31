@@ -18,7 +18,7 @@ export function PayForm({ id, amount, title, wallets }: { id: string; amount: nu
   );
 }
 
-/** Pick a wallet and pay a credit line's minimum. Any other amount is paid on Utang. */
+/** Pick a wallet and pay a credit line's minimum. Any other amount is paid on Payments. */
 export function PayMinimumForm({ line, wallets }: { line: CreditLine; wallets: Wallet[] }) {
   if (wallets.length === 0) return <NoWallets />;
   return (

@@ -242,7 +242,7 @@ export async function deleteUtang(_prev: ActionState, fd: FormData): Promise<Act
     const supabase = await createClient();
     check((await supabase.from("utangs").delete().eq("id", id)).error);
     refresh();
-    redirect("/utang");
+    redirect("/payments#utang");
   });
 }
 
@@ -585,7 +585,7 @@ export async function removePurchase(_prev: ActionState, fd: FormData): Promise<
     refresh();
     // If it was the only thing on the bills, its page is gone too.
     const left = await supabase.from("utangs").select("id").eq("id", str(fd, "utang_id")).maybeSingle();
-    if (!left.error && !left.data) redirect("/utang");
+    if (!left.error && !left.data) redirect("/payments#utang");
   });
 }
 

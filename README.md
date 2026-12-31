@@ -39,6 +39,7 @@ Entries are typed in by hand or read from a screenshot. Bulsa never logs in to a
 
 **Track**
 
+- **Payments:** utang and bills in one list, soonest due first, with separate totals.
 - **Utang:** loans, pay-later purchases and credit lines, with due dates, late fees and available credit.
 - **Bills:** subscriptions, rent and prepaid load, repeating by the month or by the day.
 - **Wallets:** balances, trends, and money in and out for e-wallets, banks and cash.

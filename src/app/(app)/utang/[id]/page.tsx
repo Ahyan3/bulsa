@@ -64,7 +64,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
   return (
     <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
       <LoadedAt at={now()} />
-      <Link href="/utang" className="flex min-h-9 w-fit items-center text-sm font-medium text-primary hover:underline lg:col-span-2 lg:-mb-4">← Utang</Link>
+      <Link href="/payments#utang" className="flex min-h-9 w-fit items-center text-sm font-medium text-primary hover:underline lg:col-span-2 lg:-mb-4">← Payments</Link>
       <header className="flex items-center gap-3 lg:col-span-2">
         <BrandLogo name={u.lender?.name ?? u.title} size="lg" />
         <div className="min-w-0">

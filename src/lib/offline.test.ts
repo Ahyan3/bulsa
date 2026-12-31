@@ -37,3 +37,10 @@ test("the import script knows the same tables, in the same order", () => {
   const mailed = /v_tables constant text\[\] := array\[([^\]]+)\]/.exec(read("supabase/migrations/20261230100000_weekly_backup.sql"))![1];
   assert.equal(mailed, list, "the emailed backup");
 });
+
+test("old addresses open Payments, online and offline", () => {
+  const config = read("next.config.ts");
+  const moved = [.../const MOVED = \{(.*)\};/.exec(sw)![1].matchAll(/"(\/\w+)": "([^"]+)"/g)];
+  assert.deepEqual(moved.map((m) => m[1]), ["/utang", "/bills"]);
+  for (const [, from, to] of moved) assert.ok(config.includes(`source: "${from}", destination: "${to}", permanent: false`), from);
+});

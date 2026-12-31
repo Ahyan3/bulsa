@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { borrowingRoom, groupByMonth, monthsOverCap, suggestedAllowance, utangCap, utangNow } from "./budget.ts";
+import { borrowingRoom, dueNow, groupByMonth, monthsOverCap, suggestedAllowance, utangCap } from "./budget.ts";
 import { addMonths, planInstallments } from "./schedule.ts";
 
 const s = { monthly_salary_centavos: 2000000, utang_cap_percent: 30, savings_percent: 10 }; // ₱20,000
@@ -55,9 +55,12 @@ test("cleanExtracted keeps only valid values", () => {
   );
 });
 
-test("utang now: this month with late ones, or the next month that has some", () => {
+test("due now: utang and bills of this month with late ones, or of the next month that has some", () => {
   const due = (due_date: string, amount_centavos: number) => ({ due_date, amount_centavos });
-  assert.deepEqual(utangNow([due("2027-01-10", 100), due("2026-12-28", 50), due("2027-01-31", 25), due("2027-02-01", 9)], "2027-01"), { month: "2027-01", amount: 175 });
-  assert.deepEqual(utangNow([due("2027-02-10", 300), due("2027-01-10", 200)], "2026-12"), { month: "2027-01", amount: 200 });
-  assert.deepEqual(utangNow([], "2026-12"), { month: "2026-12", amount: 0 });
+  const utang = [due("2027-01-10", 100), due("2026-12-28", 50), due("2027-01-31", 25), due("2027-02-01", 9)];
+  assert.deepEqual(dueNow(utang, [due("2027-01-05", 40), due("2027-02-05", 40)], "2027-01"), { month: "2027-01", utang: 175, bills: 40 });
+  assert.deepEqual(dueNow([due("2027-02-10", 300), due("2027-01-10", 200)], [due("2027-01-31", 7)], "2026-12"), { month: "2027-01", utang: 200, bills: 7 });
+  // A bill alone is enough to stay on a month.
+  assert.deepEqual(dueNow([due("2027-01-10", 200)], [due("2026-12-31", 7)], "2026-12"), { month: "2026-12", utang: 0, bills: 7 });
+  assert.deepEqual(dueNow([], [], "2026-12"), { month: "2026-12", utang: 0, bills: 0 });
 });

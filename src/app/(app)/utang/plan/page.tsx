@@ -33,7 +33,7 @@ export default async function PlanPage() {
   return (
     <div className="relative grid gap-4 lg:gap-6">
       <LoadedAt at={now()} />
-      <Link href="/utang" className="flex min-h-9 w-fit items-center text-sm font-medium text-primary hover:underline lg:-mb-4">← Utang</Link>
+      <Link href="/payments#utang" className="flex min-h-9 w-fit items-center text-sm font-medium text-primary hover:underline lg:-mb-4">← Payments</Link>
       <h1 className="text-2xl font-bold tracking-tight">Debt-free plan</h1>
       {debts.length === 0 ? (
         <Card className="text-sm text-muted-foreground">You have no utang left to pay. Nice.</Card>

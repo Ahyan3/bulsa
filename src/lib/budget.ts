@@ -76,9 +76,12 @@ export function monthLabel(month: string) {
   );
 }
 
-/** Utang still to pay this month, late ones included. With nothing left this month, the next month that has some. */
-export function utangNow(dues: Due[], month: string): { month: string; amount: number } {
+export type DueNow = { month: string; utang: number; bills: number };
+
+/** Utang and bills still to pay this month, late ones included. With nothing left this month, the next month that has some. */
+export function dueNow(utang: Due[], bills: Due[], month: string): DueNow {
   const inMonth = (d: Due) => (d.due_date.slice(0, 7) < month ? month : d.due_date.slice(0, 7));
-  const shown = dues.map(inMonth).sort()[0] ?? month;
-  return { month: shown, amount: dues.filter((d) => inMonth(d) === shown).reduce((s, d) => s + d.amount_centavos, 0) };
+  const shown = [...utang, ...bills].map(inMonth).sort()[0] ?? month;
+  const total = (dues: Due[]) => dues.filter((d) => inMonth(d) === shown).reduce((s, d) => s + d.amount_centavos, 0);
+  return { month: shown, utang: total(utang), bills: total(bills) };
 }
