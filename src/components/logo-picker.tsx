@@ -114,7 +114,7 @@ export function LogoPicker({
           <path d="m9 6 6 6-6 6" />
         </svg>
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title={label} picker>
+      <Modal open={open} onClose={() => setOpen(false)} title={label}>
         <ul className="-mx-2 -my-1">
           {shown.map((o) => (
             <li key={o.value}>
