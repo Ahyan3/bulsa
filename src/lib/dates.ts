@@ -48,6 +48,29 @@ export function nextPayday(after: string, days: number[]): string {
   return addDays(after, 30);
 }
 
+const ordinal = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
+
+/** [15, 31] -> "15th and last day" */
+export function daysText(days: number[]): string {
+  const names = days.map((d) => (d === 31 ? "last day" : ordinal(d)));
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join();
+}
+
+/**
+ * Dates to pick as a schedule's next one: from the payday before today, in case it wasn't logged yet, to two months
+ * ahead. `keep` is the date it has now, so that one can always stay when it fits.
+ */
+export function paydayChoices(days: number[], today: string, keep = today): string[] {
+  const start = addDays(today, -31);
+  const before: string[] = [];
+  for (let d = nextPayday(start, days); d < today; d = nextPayday(d, days)) before.push(d);
+  const first = [before.at(-1) ?? today, keep].sort()[0];
+  const until = [addDays(today, 62), keep].sort()[1];
+  const list: string[] = [];
+  for (let d = nextPayday(addDays(first, -1), days); d <= until; d = nextPayday(d, days)) list.push(d);
+  return list;
+}
+
 /** "2026-12-15" -> "Tue, Dec 15" */
 export function formatDate(date: string, withYear = false): string {
   return new Intl.DateTimeFormat("en-PH", {

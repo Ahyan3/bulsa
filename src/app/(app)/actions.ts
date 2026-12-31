@@ -13,8 +13,8 @@ import { monthLabel, suggestedAllowance, utangCap } from "@/lib/budget";
 import { billDueDay, billsInMonth } from "@/lib/bills";
 import { planInstallments } from "@/lib/schedule";
 import { isPayLater, LATER_PREFIX } from "@/lib/paylater";
-import { formatDate, manilaToday, nextPayday } from "@/lib/dates";
-import { dayOf, fitting, isOff } from "@/lib/pay-check";
+import { daysText, formatDate, manilaToday, nextPayday } from "@/lib/dates";
+import { dayOf, fitting, isOff, payProblems } from "@/lib/pay-check";
 import { limitState, spendByMonth, type Limits } from "@/lib/spending";
 import { plural } from "@/lib/utils";
 
@@ -314,7 +314,7 @@ function allowanceFields(fd: FormData) {
     throw new FormError("Days: numbers 1 to 31, like 15, 30");
   const next = date(fd, "next_date", "Next allowance date");
   if (isOff(next, days))
-    throw new FormError(`Next date: ${formatDate(next)} isn't on day ${days.join(" or ")}. Change the days to ${dayOf(next)}, or pick ${formatDate(fitting(next, days), true)}.`);
+    throw new FormError(`Next date: ${formatDate(next)} isn't one of your pay days (${daysText(days)}). Pick ${formatDate(fitting(next, days), true)}.`);
   return {
     wallet_id: walletId,
     name: str(fd, "name") || "Allowance",
@@ -332,11 +332,31 @@ export async function fixPayday(_prev: ActionState, fd: FormData): Promise<Actio
     const supabase = await createClient();
     const a = must(await supabase.from("allowances").select("name,schedule_days").eq("id", id).maybeSingle());
     if (!a) throw new FormError("This schedule is gone. Refresh the page.");
-    const change = str(fd, "fix") === "days" ? { schedule_days: [dayOf(from)] } : { next_date: fitting(from, a.schedule_days) };
+    const fix = str(fd, "fix");
+    const change =
+      fix === "days"
+        ? { schedule_days: [dayOf(from)] }
+        : fix === "both"
+          ? { schedule_days: [...new Set([...a.schedule_days, dayOf(from)])].sort((x, y) => x - y) }
+          : { next_date: fitting(from, a.schedule_days) };
     const saved = must(await supabase.from("allowances").update(change).eq("id", id).eq("next_date", from).select("schedule_days,next_date"));
     if (!saved?.length) throw new FormError("This schedule changed after you opened it. Refresh the page.");
     refresh();
-    return { text: `${a.name} fixed`, detail: `Every ${saved[0].schedule_days.join(" & ")}, next on ${formatDate(saved[0].next_date, true)}.` };
+    return { text: `${a.name} fixed`, detail: `Every ${daysText(saved[0].schedule_days)}, next on ${formatDate(saved[0].next_date, true)}.` };
+  });
+}
+
+/** Turns separate schedules for one pay into one that comes twice a month. */
+export async function combinePay(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const supabase = await createClient();
+    const all = must(await supabase.from("allowances").select("id,wallet_id,name,amount_centavos,schedule_days,next_date,auto_amount,next_amount_centavos")) ?? [];
+    // Worked out again from what is saved now, so an old page can't bring back a payday that was already received.
+    const p = payProblems(all).find((x) => x.kind === "twice" && x.key === str(fd, "key") && x.next_date === str(fd, "next_date"));
+    if (p?.kind !== "twice") throw new FormError("These schedules changed after you opened the page. Refresh it.");
+    check((await supabase.rpc("combine_allowances", { p_ids: p.ids, p_dates: p.dates, p_days: p.days, p_name: p.name })).error);
+    refresh();
+    return { text: `${p.name} now comes twice a month`, detail: `Every ${daysText(p.days)}, next on ${formatDate(p.next_date, true)}.` };
   });
 }
 
