@@ -796,6 +796,57 @@ begin
 end $$;
 rollback;
 
+-- One pay entered as three schedules becomes one that comes twice a month.
+begin;
+set local role authenticated;
+do $$
+declare
+  w uuid; x uuid; a uuid; b uuid; c uuid; before bigint; logged bigint;
+  d date[] := '{2026-12-31,2027-01-15,2027-01-31}';
+begin
+  perform set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
+  delete from allowances;
+  select id into w from wallets limit 1;
+  select id into x from wallets where id <> w limit 1;
+  insert into allowances (wallet_id, name, amount_centavos, schedule_days, next_date, next_amount_centavos, next_amount_from) values (w, 'Salary', 800000, '{15}', d[1], 730000, '2027-02-01') returning id into a;
+  insert into allowances (wallet_id, name, amount_centavos, schedule_days, next_date, next_amount_centavos, next_amount_from) values (w, 'Salary', 800000, '{15}', d[2], 730000, '2027-02-01') returning id into b;
+  insert into allowances (wallet_id, name, amount_centavos, schedule_days, next_date, next_amount_centavos, next_amount_from) values (w, 'Allowance', 800000, '{15}', d[3], 730000, '2027-02-01') returning id into c;
+
+  -- Refused, and nothing changes: an old page, one schedule only, another wallet, bad days.
+  begin perform combine_allowances(array[a, b, c], array[d[1], d[1], d[3]], '{15,31}', 'Salary'); raise exception 'should not reach';
+  exception when others then assert sqlerrm like 'these schedules changed%', sqlerrm; end;
+  begin perform combine_allowances(array[a], d[1:1], '{15,31}', 'Salary'); raise exception 'should not reach';
+  exception when others then assert sqlerrm like 'these schedules changed%', sqlerrm; end;
+  begin perform combine_allowances(array[a, a], array[d[1], d[1]], '{15,31}', 'Salary'); raise exception 'should not reach';
+  exception when others then assert sqlerrm not like 'should%', sqlerrm; end;
+  begin perform combine_allowances(array[a, b, c], d, '{15,32}', 'Salary'); raise exception 'should not reach';
+  exception when others then assert sqlerrm like 'pick two%', sqlerrm; end;
+  update allowances set wallet_id = x where id = c;
+  begin perform combine_allowances(array[a, b, c], d, '{15,31}', 'Salary'); raise exception 'should not reach';
+  exception when others then assert sqlerrm like 'these schedules have%', sqlerrm; end;
+  update allowances set wallet_id = w where id = c;
+  assert (select count(*) from allowances) = 3, 'nothing gone';
+
+  -- Someone else can't combine them.
+  perform set_config('request.jwt.claim.sub', '55555555-5555-5555-5555-555555555555', true);
+  begin perform combine_allowances(array[a, b, c], d, '{15,31}', 'Salary'); raise exception 'should not reach';
+  exception when others then assert sqlerrm like 'these schedules changed%', sqlerrm; end;
+  perform set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
+
+  select count(*) into logged from transactions;
+  perform combine_allowances(array[c, a, b], array[d[3], d[1], d[2]], '{15,31}', 'Salary');
+  assert (select count(*) from allowances) = 1 and (select (id, name, schedule_days, next_date) from allowances) = (a, 'Salary'::text, '{15,31}'::smallint[], d[1]), 'one left, the first';
+  assert (select count(*) from transactions) = logged, 'history stays';
+
+  -- Every payday once, the end of February too, with the new pay from February.
+  select balance_centavos into before from wallets where id = w;
+  assert receive_allowance(a, '2026-12-31', null) = '2027-01-15' and receive_allowance(a, '2027-01-15', null) = '2027-01-31'
+    and receive_allowance(a, '2027-01-31', null) = '2027-02-15' and receive_allowance(a, '2027-02-15', null) = '2027-02-28'
+    and receive_allowance(a, '2027-02-28', null) = '2027-03-15', 'every payday once';
+  assert (select balance_centavos from wallets where id = w) = before + 3 * 800000 + 2 * 730000, 'old pay, then the new one';
+end $$;
+rollback;
+
 -- Delete my account: every row of that person's goes, and nobody else's.
 do $$ begin perform set_config('request.jwt.claim.sub', '', false); end $$;
 set role authenticated;

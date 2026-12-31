@@ -12,6 +12,6 @@ for m in supabase/migrations/*.sql; do
   [[ $m == *_loan_bills.sql ]] && files+=(-f supabase/tests/loans_before.sql)
   files+=(-f "$m")
   # Running it twice must change nothing.
-  [[ $m == *_loan_bills.sql || $m == *_safer_saves.sql || $m == *_import_data.sql || $m == *_delete_account.sql || $m == *_category_limits.sql || $m == *_late_fees.sql || $m == *_email_reminders.sql || $m == *_day_bills.sql || $m == *_pay_change.sql || $m == *_balance_spending.sql || $m == *_weekly_backup.sql || $m == *_email_status.sql ]] && files+=(-f "$m")
+  [[ $m == *_loan_bills.sql || $m == *_safer_saves.sql || $m == *_import_data.sql || $m == *_delete_account.sql || $m == *_category_limits.sql || $m == *_late_fees.sql || $m == *_email_reminders.sql || $m == *_day_bills.sql || $m == *_pay_change.sql || $m == *_balance_spending.sql || $m == *_weekly_backup.sql || $m == *_email_status.sql || $m == *_combine_pay.sql ]] && files+=(-f "$m")
 done
 psql "$PGURL" -q -v ON_ERROR_STOP=1 -c '\c bulsa_test' -f supabase/tests/shim.sql "${files[@]}" -f supabase/tests/flows.sql | grep "ALL CHECKS PASSED"

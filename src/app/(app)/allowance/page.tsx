@@ -6,7 +6,7 @@ import { must } from "@/lib/errors";
 import { LoadedAt } from "@/components/connection";
 import { createClient } from "@/lib/supabase/server";
 import { centavosToInput, formatPeso } from "@/lib/money";
-import { formatDate, manilaToday, now, nextPayday } from "@/lib/dates";
+import { daysText, formatDate, manilaToday, now, nextPayday } from "@/lib/dates";
 import { DeleteForm } from "@/components/delete-form";
 import { SwipeCard } from "@/components/swipe-card";
 import { Badge, CARD, Card } from "@/components/ui/card";
@@ -22,6 +22,7 @@ import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@
 import { billsInMonth } from "@/lib/bills";
 import { amountOn } from "@/lib/ahead";
 import { payProblems } from "@/lib/pay-check";
+import { PayDays } from "@/components/pay-days";
 import { PayWarnings } from "@/components/pay-warnings";
 import { duesByMonth, monthLabel, suggestedAllowance } from "@/lib/budget";
 
@@ -38,7 +39,7 @@ function AllowanceFields({ a, wallets, today, hasSalary, perPayout }: FieldProps
         <Input name="name" defaultValue={a?.name ?? "Allowance"} />
       </Label>
       <Label className="col-span-2">
-        Amount (₱)
+        Amount each payday (₱)
         <Input name="amount" inputMode="decimal" required defaultValue={a && centavosToInput(amountOn(a, a.next_date))} placeholder="2,500.00" className="tabular" />
       </Label>
       {/* A schedule into a hidden wallet has nothing picked, so saving can't move it without asking. */}
@@ -49,15 +50,7 @@ function AllowanceFields({ a, wallets, today, hasSalary, perPayout }: FieldProps
         placeholder={a && !wallets.some((w) => w.id === a.wallet_id) ? "Choose…" : undefined}
         className="col-span-2"
       />
-      <Label>
-        Days of month
-        <Input name="days" defaultValue={a?.schedule_days.join(", ") ?? "15, 30"} required />
-      </Label>
-      <Label>
-        Next date
-        <Input name="next_date" type="date" required defaultValue={a?.next_date ?? nextPayday(today, [15, 30])} />
-      </Label>
-      <p className="col-span-2 text-xs text-muted-foreground">Day 30 or 31 moves to the last day in short months.</p>
+      <PayDays days={a?.schedule_days} next={a?.next_date} today={today} />
       {hasSalary && (
         <label className="col-span-2 flex items-center gap-2 text-sm">
           <input type="hidden" name="has_auto" value="1" />
@@ -75,7 +68,7 @@ function EditAllowance({ a, ...props }: FieldProps & { a: Schedule }) {
       <input type="hidden" name="id" value={a.id} />
       <input type="hidden" name="old_next_date" value={a.next_date} />
       <input type="hidden" name="next_amount_from" value={a.next_amount_from ?? ""} />
-      <AllowanceFields key={`${a.next_date}-${amountOn(a, a.next_date)}-${a.auto_amount}`} a={a} {...props} />
+      <AllowanceFields key={`${a.schedule_days}-${a.next_date}-${amountOn(a, a.next_date)}-${a.auto_amount}`} a={a} {...props} />
       <SubmitButton className="col-span-2">Save</SubmitButton>
     </ActionForm>
   );
@@ -102,6 +95,8 @@ export default async function AllowancePage() {
   // Usually a schedule that was added twice. A peso over is only rounding.
   const fixed = allowances.filter((a) => !a.auto_amount);
   const scheduled = fixed.reduce((s, a) => s + amountOn(a, today) * a.schedule_days.length, 0);
+  // For the offer to combine schedules: what one payday pays, by schedule.
+  const payAmounts = Object.fromEntries(allowances.map((a) => [a.id, a.auto_amount && hasSalary ? perPayout : amountOn(a, a.next_date)]));
   const fieldProps = { wallets, today, hasSalary, perPayout };
 
   return (
@@ -112,7 +107,7 @@ export default async function AllowancePage() {
         <p className="text-sm text-muted-foreground">Tap Received when it lands. It goes into the wallet and the next date moves forward.</p>
       </header>
 
-      <PayWarnings problems={payProblems(allowances)} fix className="lg:col-span-full" />
+      <PayWarnings problems={payProblems(allowances)} fix amounts={payAmounts} className="lg:col-span-full" />
 
       {allowances.map((a) => (
         <SwipeCard
@@ -158,7 +153,7 @@ export default async function AllowancePage() {
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium">{a.name}</p>
               <p className="text-xs text-muted-foreground">
-                Into {walletName.get(a.wallet_id) ?? "a hidden wallet"} · every {a.schedule_days.join(" & ")}
+                Into {walletName.get(a.wallet_id) ?? "a hidden wallet"} · every {daysText(a.schedule_days)}
               </p>
             </div>
             <div className="shrink-0 text-right">

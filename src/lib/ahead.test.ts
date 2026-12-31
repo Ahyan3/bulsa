@@ -100,3 +100,10 @@ test("short-month plan: nothing extra up to what is safe a day, something right 
     }
   }
 });
+
+test("one schedule twice a month counts the same as two", () => {
+  const pay = (allowances: Parameters<typeof expectedPay>[0]["allowances"]) => expectedPay({ salary: 0, change: null, allowances }, "2027-03-31", today);
+  const both = { ...day31, schedule_days: [15, 31], ...cut };
+  assert.deepEqual(pay([both]), pay([{ ...day31, ...cut }, { ...day15, ...cut }]));
+  assert.deepEqual(pay([both]).map((p) => p.date), ["2026-12-31", "2027-01-15", "2027-01-31", "2027-02-15", "2027-02-28", "2027-03-15", "2027-03-31"]);
+});
