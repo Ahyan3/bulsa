@@ -102,7 +102,7 @@ export function AddUtang({ lenders, owed, outlook, cap, today }: {
   today: string;
 }) {
   return (
-    <FormDialog label="Add utang" primary>
+    <FormDialog label="Add utang" primary compact>
       {lenders.length === 0 ? (
         <div className="grid gap-3">
           <p className="text-sm text-muted-foreground">

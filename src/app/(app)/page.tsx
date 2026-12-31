@@ -278,7 +278,6 @@ export default async function Dashboard() {
           dues={dated}
         />
       )}
-      {wallets.length > 0 && nextAllowance && <ShortPlan balance={totalBalance - buffer} pays={pays} dues={dated} today={today} usual={usual} />}
 
       {payNext.length > 0 && (
         <MonthPager
@@ -430,6 +429,8 @@ export default async function Dashboard() {
         </Link>
       )}
       </div>
+
+      {wallets.length > 0 && nextAllowance && <ShortPlan balance={totalBalance - buffer} pays={pays} dues={dated} today={today} usual={usual} />}
     </div>
     </PickedMonthProvider>
   );
