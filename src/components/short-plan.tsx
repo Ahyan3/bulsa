@@ -53,7 +53,7 @@ export function ShortPlan({
         type="button"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="press flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left shadow-sm hover:bg-muted/40"
+        className="press flex min-h-14 w-full items-center lg:col-span-full justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left shadow-sm hover:bg-muted/40"
       >
         <span className="grid min-w-0 gap-0.5">
           <span className="text-sm font-medium">{daily ? `If you spend ${formatPeso(daily)} a day` : "How much do you need a day?"}</span>

@@ -3,7 +3,7 @@ import { AddBill, BillItem, FinishedBills, type BillPayment } from "@/components
 import { LoadedAt } from "@/components/connection";
 import { AddCreditLine, CreditLineItem } from "@/components/credit-lines";
 import { LoanFinder } from "@/components/loan-finder";
-import { FormDialog, PageActions } from "@/components/modal";
+import { FormDialog } from "@/components/modal";
 import { PaymentsView } from "@/components/payments-view";
 import { Card } from "@/components/ui/card";
 import { AddUtang, UtangExtras, UtangItem, type UtangRow } from "@/components/utang-cards";
@@ -139,7 +139,7 @@ export default async function PaymentsPage() {
         <>
           <LoadedAt at={now()} />
           <header>
-            <h1 className="text-2xl font-bold tracking-tight">Payments</h1>
+            <h1 className="text-2xl font-bold tracking-tight max-lg:leading-10">Payments</h1>
             <dl className="min-h-10 text-sm text-muted-foreground tabular">
               <div className={`flex gap-1.5 ${NOT_IN_BILLS}`}>
                 <dt className={NOT_IN_UTANG}>Utang:</dt>
@@ -154,7 +154,8 @@ export default async function PaymentsPage() {
         </>
       }
       actions={
-        <PageActions>
+        // The Add buttons are beside the title on phones too. The loan finder is a row there.
+        <div className="contents lg:absolute lg:right-0 lg:top-0 lg:flex lg:gap-2">
           {lenders.length > 0 && (
             <div className={UTANG_ONLY}>
               <FormDialog label="Need a loan? Find the best app" title="Find the best loan" worksOffline>
@@ -167,13 +168,15 @@ export default async function PaymentsPage() {
               </FormDialog>
             </div>
           )}
-          <div className={NOT_IN_BILLS}>
-            <AddUtang lenders={lenders} owed={owed} outlook={outlook} cap={cap} today={today} />
+          <div className="flex gap-2 max-lg:absolute max-lg:right-0 max-lg:top-0">
+            <div className={NOT_IN_BILLS}>
+              <AddUtang lenders={lenders} owed={owed} outlook={outlook} cap={cap} today={today} />
+            </div>
+            <div className={NOT_IN_UTANG}>
+              <AddBill />
+            </div>
           </div>
-          <div className={NOT_IN_UTANG}>
-            <AddBill />
-          </div>
-        </PageActions>
+        </div>
       }
     >
       {utangLeft > 0 && (
