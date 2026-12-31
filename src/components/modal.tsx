@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
  * A native <dialog>: a sheet from the bottom on phones, a centered box on wider screens.
  * The browser handles focus, Escape and stacking, so a picker can open on top of a form.
  * A form inside closes it after saving (see ActionForm), unless `stay` is set.
+ * A click outside does nothing, so a stray one can't close a form: only Escape (back on Android) and the X do.
  */
 export function Modal({
   open,
@@ -15,6 +16,7 @@ export function Modal({
   title,
   stay = false,
   typeFirst = false,
+  picker = false,
   children,
 }: {
   open: boolean;
@@ -23,6 +25,8 @@ export function Modal({
   stay?: boolean;
   /** On a computer, start in the first field instead of on the close button. */
   typeFirst?: boolean;
+  /** Only a list to pick from, with nothing typed to lose: a click outside closes it. */
+  picker?: boolean;
   children: React.ReactNode;
 }) {
   const id = useId();
@@ -50,7 +54,7 @@ export function Modal({
       data-stay={stay || undefined}
       onClose={(e) => e.target === e.currentTarget && onClose()}
       // The dialog has no padding of its own, so a click on it is a click on the backdrop.
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onClick={(e) => picker && e.target === e.currentTarget && onClose()}
       className="sheet mx-auto mb-0 mt-auto max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-border bg-card p-0 text-left text-foreground shadow-xl open:flex sm:mb-auto sm:rounded-2xl"
     >
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border py-2 pl-4 pr-2">
