@@ -111,6 +111,7 @@ export default async function UtangDetail({ params }: { params: Promise<{ id: st
           <SwipeCard
             key={i.id}
             name={`${i.seq} of ${items.length}`}
+            fill
             className={CARD}
             end={
               i.status === "paid"

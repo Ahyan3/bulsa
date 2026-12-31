@@ -213,6 +213,7 @@ export default async function UtangPage() {
             <SwipeCard
               key={r.id}
               name={r.title}
+              fill
               className={CARD}
               start={[
                 { label: "Edit", icon: "edit", title: "Rename", body: <RenameUtangForm id={r.id} title={r.title} /> },
