@@ -19,9 +19,11 @@ import { addAllowance, deleteAllowance, receiveAllowance, setAllowanceAuto, skip
 import Link from "next/link";
 import { TAP_TOP } from "@/lib/utils";
 import { getActiveBills, getSettings, getUpcomingDues, payoutsPerMonth } from "@/lib/data";
-import { billsInMonth } from "@/lib/bills";
-import { amountOn } from "@/lib/ahead";
+import { billDues, billsInMonth } from "@/lib/bills";
+import { amountOn, expectedPay } from "@/lib/ahead";
+import { coverUntil, payCover, readJobs, type Job } from "@/lib/pay-jobs";
 import { payProblems } from "@/lib/pay-check";
+import { PayCover } from "@/components/pay-cover";
 import { PayDays } from "@/components/pay-days";
 import { PayWarnings } from "@/components/pay-warnings";
 import { duesByMonth, monthLabel, suggestedAllowance } from "@/lib/budget";
@@ -77,12 +79,13 @@ function EditAllowance({ a, ...props }: FieldProps & { a: Schedule }) {
 export default async function AllowancePage() {
   const supabase = await createClient();
   const today = manilaToday();
-  const [allowRes, walletRes, settings, dues, bills] = await Promise.all([
+  const [allowRes, walletRes, settings, dues, bills, jobsRes] = await Promise.all([
     supabase.from("allowances").select("id,wallet_id,name,amount_centavos,schedule_days,next_date,auto_amount,next_amount_centavos,next_amount_from").order("next_date"),
     supabase.from("wallets").select("id,name,type,balance_centavos,archived").eq("archived", false).order("created_at"),
     getSettings(supabase),
     getUpcomingDues(supabase),
     getActiveBills(supabase),
+    supabase.from("settings").select("pay_jobs").maybeSingle(),
   ]);
   const allowances = (must(allowRes) ?? []) as Schedule[];
   const wallets = (must(walletRes) ?? []) as Wallet[];
@@ -99,6 +102,28 @@ export default async function AllowancePage() {
   const payAmounts = Object.fromEntries(allowances.map((a) => [a.id, a.auto_amount && hasSalary ? perPayout : amountOn(a, a.next_date)]));
   const fieldProps = { wallets, today, hasSalary, perPayout };
 
+  const problems = payProblems(allowances);
+  // Without the column yet (an older database), what each pay covers just isn't shown.
+  const jobs = jobsRes.error ? null : readJobs(jobsRes.data?.pay_jobs);
+  const until = coverUntil(today);
+  const owed: Job[] = [
+    ...dues.map((d) => ({ bill: null, name: "Utang", date: d.due_date, amount: d.amount_centavos })),
+    ...bills.flatMap((b) => billDues(b, until, today).map((d) => ({ bill: b.id, name: b.name, date: d.date, amount: b.amount_centavos }))),
+  ].filter((d) => d.date <= until);
+  // With a wrong date or a pay entered twice, the amounts would be wrong too.
+  const wrong = problems.some((p) => p.kind === "off" || (p.kind === "twice" && p.wrong));
+  const covers =
+    jobs && allowances.length && owed.length && !wrong
+      ? payCover({
+          allowances,
+          pays: expectedPay({ salary: settings.monthly_salary_centavos, change: settings.pay_change, allowances }, until, today),
+          jobs,
+          owed,
+          balance: wallets.reduce((s, w) => s + w.balance_centavos, 0) - settings.savings_buffer_centavos,
+          today,
+        })
+      : null;
+
   return (
     <div className="relative grid gap-4 lg:grid-cols-[repeat(auto-fill,minmax(24rem,1fr))] lg:items-start">
       <LoadedAt at={now()} />
@@ -107,7 +132,7 @@ export default async function AllowancePage() {
         <p className="text-sm text-muted-foreground">Tap Received when it lands. It goes into the wallet and the next date moves forward.</p>
       </header>
 
-      <PayWarnings problems={payProblems(allowances)} fix amounts={payAmounts} className="lg:col-span-full" />
+      <PayWarnings problems={problems} fix amounts={payAmounts} className="lg:col-span-full" />
 
       {allowances.map((a) => (
         <SwipeCard
@@ -213,6 +238,10 @@ export default async function AllowancePage() {
         )}
       </FormDialog>
       </PageActions>
+
+      {jobs && covers && (
+        <PayCover covers={covers} jobs={jobs} bills={bills} days={[...new Set(allowances.flatMap((a) => a.schedule_days))].sort((a, b) => a - b)} />
+      )}
 
       {hasSalary && scheduled > settings.monthly_salary_centavos + 100 && (
         <Card className="bg-amber-500/15 text-sm lg:col-span-full">

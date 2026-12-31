@@ -847,6 +847,19 @@ begin
 end $$;
 rollback;
 
+-- What each pay is for: only days 1 to 31.
+begin;
+do $$
+declare j jsonb;
+begin
+  update settings set pay_jobs = '{"utang": 31, "food": 31, "bills": {"0a0cfdef-385d-48c7-bd7a-b9e72332505f": 15}}';
+  foreach j in array array['[]', '{"utang": 32}', '{"food": 0}', '{"bills": {"x": 1.5}}', '{"bills": {"x": 40}}']::jsonb[] loop
+    begin update settings set pay_jobs = j; raise exception 'should not reach';
+    exception when check_violation then null; end;
+  end loop;
+end $$;
+rollback;
+
 -- Delete my account: every row of that person's goes, and nobody else's.
 do $$ begin perform set_config('request.jwt.claim.sub', '', false); end $$;
 set role authenticated;
