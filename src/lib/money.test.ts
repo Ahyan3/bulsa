@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { centavosToInput, formatPeso, parsePeso, shortPeso } from "./money.ts";
+import { byBalance, centavosToInput, formatPeso, parsePeso, shortPeso } from "./money.ts";
 
 test("formatPeso", () => {
   assert.equal(formatPeso(123450), "₱1,234.50");
@@ -31,4 +31,10 @@ test("shortPeso fits a chart label", () => {
   assert.equal(shortPeso(-985000), "-₱9,850");
   assert.equal(shortPeso(1584000), "₱15.8k");
   assert.equal(shortPeso(150000000), "₱1.5M");
+});
+
+test("byBalance goes from highest to lowest, ties in order, and leaves the list alone", () => {
+  const w = [["a", 0], ["b", 500], ["c", -100], ["d", 500]].map(([id, b]) => ({ id, balance_centavos: b as number }));
+  assert.equal(byBalance(w).map((x) => x.id).join(""), "bdac");
+  assert.equal(w[0].id, "a");
 });

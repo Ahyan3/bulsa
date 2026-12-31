@@ -152,5 +152,8 @@ export const EXPENSE_CATEGORIES = [
 /** Answer to what a lower balance was for, when it wasn't spending. */
 export const FIX_ONLY = "fix";
 
-/** What the pop-up says after something is saved. `party` adds confetti. */
-export type ToastMessage = { text: string; detail?: string; party?: boolean };
+/** What the pop-up says after something is saved. `party` adds confetti, `failed` shows a warning sign. */
+export type ToastMessage = { text: string; detail?: string; party?: boolean; failed?: boolean; undo?: ReceivedPay };
+
+/** A payday just received: the schedule, its income in Activity, and the dates before and after. */
+export type ReceivedPay = { allowance: string; transaction: string; from: string; to: string };

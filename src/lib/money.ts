@@ -36,3 +36,6 @@ export function shortPeso(centavos: number): string {
   const text = pesos < 10_000 ? pesos.toLocaleString("en-US") : pesos < 1_000_000 ? `${(pesos / 1000).toFixed(1)}k` : `${(pesos / 1_000_000).toFixed(1)}M`;
   return `${centavos < 0 ? "-" : ""}₱${text}`;
 }
+
+/** Highest to lowest. Equal ones keep their order. */
+export const byBalance = <T extends { balance_centavos: number }>(wallets: T[]) => [...wallets].sort((a, b) => b.balance_centavos - a.balance_centavos);
