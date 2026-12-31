@@ -1,17 +1,19 @@
 import { ActionForm } from "@/components/action-form";
-import { BillPayForm } from "@/components/bill-pay-form";
+import { BillAmount, BillPayForm } from "@/components/bill-pay-form";
 import { BrandLogo } from "@/components/brand-logo";
 import { Collapsible } from "@/components/collapsible";
 import { ConfirmButton } from "@/components/confirm-button";
 import { FormDialog, PageActions } from "@/components/modal";
 import { DueDateField } from "@/components/due-date-field";
+import { DueLines } from "@/components/due-lines";
 import { DeleteForm } from "@/components/delete-form";
 import { RepeatPicker } from "@/components/repeat-picker";
 import { SubmitButton } from "@/components/submit-button";
 import { SwipeCard } from "@/components/swipe-card";
-import { CARD, Card, DueBadge, Steps } from "@/components/ui/card";
+import { CARD, Card, Track } from "@/components/ui/card";
 import { Input, Label, SELECT } from "@/components/ui/input";
 import { billEnds, billPaymentsLeft, billRepeat, billsInMonth } from "@/lib/bills";
+import { monthLabel } from "@/lib/budget";
 import { formatDate, manilaToday, now } from "@/lib/dates";
 import { must } from "@/lib/errors";
 import { centavosToInput, formatPeso } from "@/lib/money";
@@ -178,7 +180,7 @@ export default async function BillsPage() {
   const month = billsInMonth(active, today.slice(0, 7));
 
   return (
-    <div className="relative grid gap-4 lg:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] lg:items-start">
+    <div className="relative grid gap-4 lg:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))]">
       <LoadedAt at={now()} />
       <header className="lg:col-span-full lg:mb-2">
         <h1 className="text-2xl font-bold tracking-tight">Bills</h1>
@@ -208,32 +210,32 @@ export default async function BillsPage() {
       {active.map((b) => {
         const ends = billEnds(b);
         const left = billPaymentsLeft(b);
+        const lastPaid = payments.get(b.id)?.[0]?.occurred_on;
         return (
           <BillSwipe key={b.id} b={b} payments={payments.get(b.id) ?? []} className={CARD}>
-          <Card className="grid gap-3">
-            <div className="flex items-center gap-3">
-              <BrandLogo name={b.name} />
-              <div className="grid min-w-0 flex-1 gap-1">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2 className="truncate font-medium">{b.name}</h2>
-                  <p className="font-semibold tabular">{formatPeso(b.amount_centavos)}</p>
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <p className="truncate text-xs text-muted-foreground">{[billRepeat(b), b.spend_as].filter(Boolean).join(" · ")}</p>
-                  <DueBadge date={b.next_due_date} today={today} />
-                </div>
-              </div>
-            </div>
-            {b.payments_total != null && left != null && ends && (
-              <div className="grid gap-1.5">
-                <Steps paid={b.payments_made} total={b.payments_total} />
-                <p className="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground tabular">
-                  <span>{b.payments_made} of {b.payments_total} paid · {formatPeso(left * b.amount_centavos)} left</span>
-                  <span>Ends {formatDate(ends, true)}</span>
-                </p>
-              </div>
-            )}
-            <BillPayForm bill={b} wallets={wallets} early />
+          <Card className="grid h-full content-start gap-3">
+            <DueLines
+              title={b.name}
+              lender={b.name}
+              detail={[billRepeat(b), b.spend_as].filter(Boolean).join(" · ")}
+              amount={<BillAmount bill={b} wallets={wallets} />}
+              date={b.next_due_date}
+              today={today}
+            />
+            <Track paid={b.payments_made} total={b.payments_total}>
+              {left != null && ends ? (
+                <>
+                  <span className="truncate">{b.payments_made} of {b.payments_total} paid · {formatPeso(left * b.amount_centavos)} left</span>
+                  <span>Ends {monthLabel(ends.slice(0, 7))}</span>
+                </>
+              ) : (
+                <>
+                  <span>No end date</span>
+                  <span>{lastPaid ? `Last paid ${formatDate(lastPaid)}` : "No payment logged yet"}</span>
+                </>
+              )}
+            </Track>
+            <BillPayForm bill={b} wallets={wallets} />
             <BillDialog b={b} payments={payments.get(b.id) ?? []} />
           </Card>
           </BillSwipe>

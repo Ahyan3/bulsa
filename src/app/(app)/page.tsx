@@ -6,13 +6,15 @@ import { must } from "@/lib/errors";
 import { plural } from "@/lib/utils";
 import { formatPeso } from "@/lib/money";
 import { addDays, formatDate, manilaToday, now, nextPayday } from "@/lib/dates";
-import { Card, CardTitle, DueBadge, Progress } from "@/components/ui/card";
+import { Card, CardTitle, Progress } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { receiveAllowance } from "./actions";
-import { BillPayForm } from "@/components/bill-pay-form";
-import { PayForm } from "@/components/pay-form";
+import { BillAmount, BillPayForm } from "@/components/bill-pay-form";
+import { DueLines } from "@/components/due-lines";
+import { PayForm, PayMinimumForm } from "@/components/pay-form";
+import { PayRowNote } from "@/components/pay-row";
 import type { Allowance, CreditLine, Wallet } from "@/lib/types";
 import { ActivityLine } from "@/components/activity-line";
 import { MonthPager } from "@/components/month-pager";
@@ -44,24 +46,6 @@ type DueRow = {
   seq: number;
   utang: { id: string; title: string; installment_count: number; monthly_bills: boolean; lender: { name: string } | null } | null;
 };
-
-function DueLines({ title, lender, detail, amount, date, today }: { title: string; lender: string; detail: string; amount: number; date: string; today: string }) {
-  return (
-    <span className="flex items-center gap-3">
-      <BrandLogo name={lender} />
-      <span className="grid min-w-0 flex-1 gap-1">
-        <span className="flex items-baseline justify-between gap-3">
-          <span className="truncate font-medium">{title}</span>
-          <span className="font-semibold tabular">{formatPeso(amount)}</span>
-        </span>
-        <span className="flex items-center justify-between gap-3">
-          <span className="truncate text-xs text-muted-foreground">{detail}</span>
-          <DueBadge date={date} today={today} />
-        </span>
-      </span>
-    </span>
-  );
-}
 
 export default async function Dashboard() {
   const supabase = await createClient();
@@ -136,10 +120,11 @@ export default async function Dashboard() {
     ),
   ]);
 
-  // What to pay next: whatever is late or due soonest, up to three.
+  // What to pay next: whatever is late or due soonest, up to four, and always two when there are two, side by side.
   const allDues = dueMonths.flatMap((m) => m.dues);
   const firstDate = allDues[0]?.date;
-  const payNext = allDues.filter((d) => d.date < today || d.date === firstDate).slice(0, 3);
+  const soonest = allDues.filter((d) => d.date < today || d.date === firstDate).length;
+  const payNext = allDues.slice(0, soonest > 2 ? 4 : 2);
 
   // Swiping Pay next: months already paid on one side, months still to pay on the other.
   const paidMonths = groupByMonth(((must(paidRes) ?? []) as unknown as ActivityRow[]).map((t) => ({ date: t.occurred_on, amount: t.amount_centavos, t })));
@@ -187,44 +172,40 @@ export default async function Dashboard() {
   const starting = wallets.length === 0 || (!hasUtang && allowances.length === 0);
 
   type Due = (typeof allDues)[number];
-  /** `pay`: with its pay button. The ones under Pay next leave it out of the month list. */
+  const listedDues = "grid gap-2 lg:grid-cols-[repeat(auto-fit,minmax(18rem,1fr))]";
+  /** Every kind has the same two parts, so all cards are one size. `pay`: with the row to pay it. */
   const dueCard = ({ installment: i, line: c, bill: b, date }: Due, pay: boolean) =>
     i ? (
-      <Card key={i.id} className="grid gap-3">
-        <Link href={`/utang/${i.utang?.id}`}>
-          <DueLines
-            title={i.utang?.title ?? "Utang"}
-            lender={i.utang?.lender?.name ?? i.utang?.title ?? "Utang"}
-            detail={i.utang?.monthly_bills ? "Monthly bill" : `${i.seq}/${i.utang?.installment_count} · ${i.utang?.lender?.name ?? ""}`}
-            amount={i.amount_centavos}
-            date={i.due_date}
-            today={today}
-          />
-        </Link>
-        {pay && wallets.length > 0 && (
-          <PayForm id={i.id} amount={i.amount_centavos} title={i.utang?.title ?? "utang"} wallets={wallets} />
-        )}
+      <Card key={i.id} className="grid content-start gap-3">
+        <DueLines
+          href={`/utang/${i.utang?.id}`}
+          title={i.utang?.title ?? "Utang"}
+          lender={i.utang?.lender?.name ?? i.utang?.title ?? "Utang"}
+          detail={i.utang?.monthly_bills ? "Monthly bill" : `${i.seq}/${i.utang?.installment_count} · ${i.utang?.lender?.name ?? ""}`}
+          amount={formatPeso(i.amount_centavos)}
+          date={i.due_date}
+          today={today}
+        />
+        {pay && <PayForm id={i.id} amount={i.amount_centavos} title={i.utang?.title ?? "utang"} wallets={wallets} />}
       </Card>
     ) : c ? (
-      <Link key={c.id} href="/utang#credit-lines">
-        <Card className="hover:bg-muted/40">
-          <DueLines title={c.name} lender={c.lender?.name ?? c.name} detail="Minimum due" amount={c.min_due_centavos} date={c.next_due_date} today={today} />
-        </Card>
-      </Link>
+      <Card key={c.id} className="grid content-start gap-3">
+        <DueLines href="/utang#credit-lines" title={c.name} lender={c.lender?.name ?? c.name} detail="Minimum due" amount={formatPeso(c.min_due_centavos)} date={c.next_due_date} today={today} />
+        {pay && <PayMinimumForm line={c} wallets={wallets} />}
+      </Card>
     ) : b ? (
-      <Card key={`${b.id}-${date}`} className="grid gap-3">
-        <Link href="/bills">
-          <DueLines
-            title={b.name}
-            lender={b.name}
-            detail={b.payments_total != null ? `${b.seq}/${b.payments_total} · Bill` : `${billRepeat(b)}${b.interval_days ? "" : " bill"}`}
-            amount={b.amount_centavos}
-            date={date}
-            today={today}
-          />
-        </Link>
+      <Card key={`${b.id}-${date}`} className="grid content-start gap-3">
+        <DueLines
+          href="/bills"
+          title={b.name}
+          lender={b.name}
+          detail={b.payments_total != null ? `${b.seq}/${b.payments_total} · Bill` : `${billRepeat(b)}${b.interval_days ? "" : " bill"}`}
+          amount={pay && date === b.next_due_date ? <BillAmount bill={b} wallets={wallets} /> : formatPeso(b.amount_centavos)}
+          date={date}
+          today={today}
+        />
         {/* Paid in order, so only the next one can be paid. */}
-        {pay && date === b.next_due_date && <BillPayForm bill={b} wallets={wallets} />}
+        {pay && (date === b.next_due_date ? <BillPayForm bill={b} wallets={wallets} /> : <PayRowNote>Pay {formatDate(b.next_due_date)} first</PayRowNote>)}
       </Card>
     ) : null;
 
@@ -319,7 +300,7 @@ export default async function Dashboard() {
               key: "now",
               title: "Pay next",
               content: (
-                <div className="grid gap-2 lg:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))] lg:items-start">
+                <div className={listedDues}>
                   {payNext.map((d) => dueCard(d, true))}
                   {alsoDue.length > 0 && (
                     <a href="#dues-by-month" className="flex min-h-9 items-center px-1 text-sm text-muted-foreground tabular lg:col-span-full">
@@ -335,7 +316,7 @@ export default async function Dashboard() {
                 key: m.month,
                 title: `Due in ${monthLabel(m.month)}`,
                 total: formatPeso(m.total),
-                content: <div className="grid gap-2 lg:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))] lg:items-start">{m.dues.map((d) => dueCard(d, false))}</div>,
+                content: <div className={listedDues}>{m.dues.map((d) => dueCard(d, false))}</div>,
               })),
           ]}
         />
@@ -359,7 +340,7 @@ export default async function Dashboard() {
               total: m.total,
               utang: m.dues.reduce((s, d) => s + (d.bill ? 0 : d.amount), 0),
               count: m.dues.length,
-              list: m.dues.map((d) => dueCard(d, !payNext.includes(d))),
+              list: m.dues.map((d) => dueCard(d, true)),
             }))}
           />
         )}
@@ -375,11 +356,11 @@ export default async function Dashboard() {
           </div>
           <ul aria-label="Wallets" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 lg:mx-0 lg:grid lg:grid-cols-1 lg:overflow-visible lg:p-0">
             {wallets.map((w) => (
-              <li key={w.id} className="shrink-0">
+              <li key={w.id} className="shrink-0 max-lg:w-40">
                 <Link href={`/wallets#${w.id}`} className="press flex items-center gap-2 rounded-xl border border-border bg-card py-2 pl-2 pr-3 shadow-sm hover:bg-muted/40 lg:gap-3 lg:pr-4">
                   <BrandLogo name={w.name} cash={w.type === "cash"} />
-                  <span className="grid lg:flex lg:min-w-0 lg:flex-1 lg:items-center lg:justify-between lg:gap-3">
-                    <span className="max-w-32 truncate text-xs text-muted-foreground lg:text-sm lg:font-medium lg:text-foreground">{w.name}</span>
+                  <span className="grid min-w-0 flex-1 lg:flex lg:items-center lg:justify-between lg:gap-3">
+                    <span className="truncate text-xs text-muted-foreground lg:text-sm lg:font-medium lg:text-foreground">{w.name}</span>
                     <span className="text-sm font-semibold tabular">{formatPeso(w.balance_centavos)}</span>
                   </span>
                 </Link>

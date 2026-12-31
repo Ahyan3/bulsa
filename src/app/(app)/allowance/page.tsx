@@ -125,7 +125,7 @@ export default async function AllowancePage() {
       : null;
 
   return (
-    <div className="relative grid gap-4 lg:grid-cols-[repeat(auto-fill,minmax(24rem,1fr))] lg:items-start">
+    <div className="relative grid gap-4 lg:grid-cols-[repeat(auto-fill,minmax(24rem,1fr))]">
       <LoadedAt at={now()} />
       <header className="lg:col-span-full lg:mb-2 lg:pr-60">
         <h1 className="text-2xl font-bold tracking-tight">Allowance</h1>
@@ -170,31 +170,40 @@ export default async function AllowancePage() {
             },
           ]}
         >
-        <Card className="grid gap-3">
+        <Card className="grid h-full content-start gap-3">
           <div className="flex items-start gap-3">
             {walletById.has(a.wallet_id) && (
               <BrandLogo name={walletById.get(a.wallet_id)!.name} cash={walletById.get(a.wallet_id)!.type === "cash"} />
             )}
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium">{a.name}</p>
-              <p className="text-xs text-muted-foreground">
-                Into {walletName.get(a.wallet_id) ?? "a hidden wallet"} · every {daysText(a.schedule_days)}
+              <p className="flex h-5 items-center text-xs text-muted-foreground">
+                <span className="truncate">Into {walletName.get(a.wallet_id) ?? "a hidden wallet"}</span>
               </p>
             </div>
             <div className="shrink-0 text-right">
               <p className="text-lg font-semibold tabular">
                 {formatPeso(a.auto_amount && hasSalary ? perPayout : amountOn(a, a.next_date))}
               </p>
-              {a.auto_amount && hasSalary && <Badge tone="success">Auto from salary</Badge>}
-              {!(a.auto_amount && hasSalary) && a.next_amount_from && a.next_amount_centavos != null && a.next_date < a.next_amount_from && (
-                <p className="text-xs text-muted-foreground tabular">{formatPeso(a.next_amount_centavos)} from {monthLabel(a.next_amount_from.slice(0, 7))}</p>
-              )}
+              {/* Always one line, so every schedule is the same size. */}
+              <p className="flex h-5 items-center justify-end text-xs text-muted-foreground tabular">
+                {a.auto_amount && hasSalary ? (
+                  <Badge tone="success">Auto from salary</Badge>
+                ) : a.next_amount_from && a.next_amount_centavos != null && a.next_date < a.next_amount_from ? (
+                  `${formatPeso(a.next_amount_centavos)} from ${monthLabel(a.next_amount_from.slice(0, 7))}`
+                ) : (
+                  "Each payday"
+                )}
+              </p>
             </div>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <p className={`text-sm ${a.next_date < today ? "text-destructive" : ""}`}>
-              {formatDate(a.next_date)} · <RelativeDue date={a.next_date} today={today} />
-            </p>
+            <div className="min-w-0">
+              <p className={`truncate text-sm ${a.next_date < today ? "text-destructive" : ""}`}>
+                {formatDate(a.next_date)} · <RelativeDue date={a.next_date} today={today} />
+              </p>
+              <p className="truncate text-xs text-muted-foreground">Every {daysText(a.schedule_days)}</p>
+            </div>
             <ActionForm action={receiveAllowance} success={`${a.name} added to ${walletName.get(a.wallet_id) ?? "your wallet"}`}>
               <input type="hidden" name="id" value={a.id} />
               <input type="hidden" name="next_date" value={a.next_date} />

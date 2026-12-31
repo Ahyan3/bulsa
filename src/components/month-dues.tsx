@@ -94,7 +94,7 @@ export function MonthDues({ months, salary: salaryNow, payChange, cap, capPercen
         {salary > 0 && months.length > 1 && <p className="text-xs text-muted-foreground">Dashed line: your {formatPeso(salary)} salary{payChange && ` in ${monthLabel(current.month)}`}.</p>}
       </Card>
       {months.map((m) => (
-        <div key={m.month} hidden={m.month !== current.month} className="grid gap-2 xl:grid-cols-2 xl:items-start [&[hidden]]:hidden">
+        <div key={m.month} hidden={m.month !== current.month} className="grid gap-2 xl:grid-cols-2 [&[hidden]]:hidden">
           {m.list}
         </div>
       ))}

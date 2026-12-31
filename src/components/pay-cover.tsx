@@ -34,9 +34,9 @@ export function PayCover({ covers, jobs, bills, days }: { covers: Cover[]; jobs:
         <h2 className="text-lg font-semibold">What each pay covers</h2>
         <p className="text-sm text-muted-foreground">Each pay lasts until the next one for the same things.</p>
       </div>
-      <div className="grid gap-3 lg:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] lg:items-start">
+      <div className="grid gap-3 lg:auto-rows-fr lg:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))]">
         {covers.map((c) => (
-          <Card key={c.date ?? "now"} className="grid gap-2 text-sm">
+          <Card key={c.date ?? "now"} className="flex flex-col gap-2 text-sm">
             <div className="flex items-baseline justify-between gap-3">
               <h3 className="font-medium">{c.date ? `${formatDate(c.date)} pay` : "In your wallets now"}</h3>
               <p className="shrink-0 font-semibold tabular">{formatPeso(c.money)}</p>
@@ -50,7 +50,7 @@ export function PayCover({ covers, jobs, bills, days }: { covers: Cover[]; jobs:
               </div>
             ))}
             {c.lines.length > 0 && (
-              <div className={`flex items-baseline justify-between gap-3 border-t border-border pt-2 font-medium ${c.left < 0 ? "text-destructive" : ""}`}>
+              <div className={`mt-auto flex items-baseline justify-between gap-3 border-t border-border pt-2 font-medium ${c.left < 0 ? "text-destructive" : ""}`}>
                 <p>{c.left < 0 ? "Short by" : c.food ? "Left for food" : "Left"}</p>
                 <p className="shrink-0 tabular">{formatPeso(Math.abs(c.left))}</p>
               </div>
