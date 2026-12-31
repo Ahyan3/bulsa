@@ -4,8 +4,10 @@
 // Don't rename these two: a new version of this file has to keep the copies people already have.
 const PAGES = "bulsa-pages";
 const FILES = "bulsa-files";
-const MAIN = ["/", "/wallets", "/utang", "/utang/plan", "/bills", "/activity", "/activity/spending", "/allowance", "/profile"];
-const PAGE = /^\/(?:utang(?:\/[\w-]+)?|bills|wallets|activity(?:\/spending)?|allowance|profile)?$/;
+const MAIN = ["/", "/wallets", "/payments", "/utang/plan", "/activity", "/activity/spending", "/allowance", "/profile"];
+const PAGE = /^\/(?:payments|utang\/[\w-]+|wallets|activity(?:\/spending)?|allowance|profile)?$/;
+// Utang and Bills are one screen now. Old addresses open it here too, so they work without internet.
+const MOVED = { "/utang": "/payments#utang", "/bills": "/payments#bills" };
 const FRESH_MS = 5 * 60 * 1000;
 const SLOW_MS = 4000;
 const LOST_MS = 30 * 1000;
@@ -51,6 +53,7 @@ self.addEventListener("fetch", (e) => {
   if (url.pathname.startsWith("/auth/")) return e.waitUntil(clear());
   if (e.request.method !== "GET") return;
   if (e.request.mode === "navigate") {
+    if (MOVED[url.pathname]) return e.respondWith(Response.redirect(url.hash ? `/payments${url.hash}` : MOVED[url.pathname]));
     if (PAGE.test(url.pathname)) e.respondWith(openPage(e, url.pathname, !url.search));
   } else if (isTab(e.request, url)) {
     e.respondWith(openTab(e.request, url.pathname));
@@ -174,8 +177,8 @@ async function saveAll(force) {
     await Promise.all([worker(), worker(), worker()]);
   };
   await run(MAIN);
-  if (mine !== epoch || !done.has("/utang")) return;
-  const list = await (await savedPage("/utang"))?.text();
+  if (mine !== epoch || !done.has("/payments")) return;
+  const list = await (await savedPage("/payments"))?.text();
   await run(new Set([...(list ?? "").matchAll(/href="(\/utang\/[\w-]+)"/g)].map((m) => m[1]).slice(0, 40)));
   if (failed || mine !== epoch) return;
   // Everything is fresh: drop what no saved screen uses, like a deleted utang or files from an old version.

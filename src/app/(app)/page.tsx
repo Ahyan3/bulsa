@@ -29,7 +29,7 @@ import { ThemeQuickSwitch } from "@/components/theme-toggle";
 import { getActiveBills, getSettings, payoutsPerMonth } from "@/lib/data";
 import { billDues, billRepeat, billsInMonth, nextBillDate } from "@/lib/bills";
 import { ACTIVITY_COLUMNS, type ActivityRow } from "@/lib/activity";
-import { duesByMonth, groupByMonth, monthLabel, suggestedAllowance, utangCap, utangNow } from "@/lib/budget";
+import { dueNow, duesByMonth, groupByMonth, monthLabel, suggestedAllowance, utangCap } from "@/lib/budget";
 import { amountOn, expectedPay } from "@/lib/ahead";
 import { payProblems } from "@/lib/pay-check";
 import { dailyAverage } from "@/lib/spending";
@@ -166,7 +166,7 @@ export default async function Dashboard() {
   const hasUtang = unpaid.length > 0 || creditLines.length > 0;
   const steps = [
     { done: wallets.length > 0, href: "/wallets", text: "Add your wallets and balances" },
-    { done: hasUtang, href: "/utang", text: "Add each utang" },
+    { done: hasUtang, href: "/payments#utang", text: "Add each utang" },
     { done: allowances.length > 0, href: "/allowance", text: "Set your allowance schedule" },
   ];
   const starting = wallets.length === 0 || (!hasUtang && allowances.length === 0);
@@ -190,13 +190,13 @@ export default async function Dashboard() {
       </Card>
     ) : c ? (
       <Card key={c.id} className="grid content-start gap-3">
-        <DueLines href="/utang#credit-lines" title={c.name} lender={c.lender?.name ?? c.name} detail="Minimum due" amount={formatPeso(c.min_due_centavos)} date={c.next_due_date} today={today} />
+        <DueLines href={`/payments#${c.id}`} title={c.name} lender={c.lender?.name ?? c.name} detail="Minimum due" amount={formatPeso(c.min_due_centavos)} date={c.next_due_date} today={today} />
         {pay && <PayMinimumForm line={c} wallets={wallets} />}
       </Card>
     ) : b ? (
       <Card key={`${b.id}-${date}`} className="grid content-start gap-3">
         <DueLines
-          href="/bills"
+          href={`/payments#${b.id}`}
           title={b.name}
           lender={b.name}
           detail={b.payments_total != null ? `${b.seq}/${b.payments_total} · Bill` : `${billRepeat(b)}${b.interval_days ? "" : " bill"}`}
@@ -265,7 +265,7 @@ export default async function Dashboard() {
       <div className="contents lg:grid lg:grid-cols-1 lg:gap-6">
       {wallets.length > 0 && (
         <SafeCard
-          utang={utangNow(dues, month)}
+          due={dueNow(dues, allDues.flatMap((d) => (d.bill ? [{ due_date: d.date, amount_centavos: d.amount }] : [])), month)}
           balance={totalBalance}
           lines={dueLines}
           buffer={buffer}
@@ -325,7 +325,7 @@ export default async function Dashboard() {
       <section id="dues-by-month" className="grid scroll-mt-4 gap-2">
         <div className="flex items-baseline justify-between">
           <h2 className="font-semibold">Dues by month</h2>
-          <Link href="/utang" className="-my-2 py-2 text-sm font-medium text-primary">All utang</Link>
+          <Link href="/payments" className="-my-2 py-2 text-sm font-medium text-primary">All payments</Link>
         </div>
         {dueMonths.length === 0 ? (
           <Card className="text-sm text-muted-foreground">Nothing due. Nice.</Card>
@@ -403,7 +403,7 @@ export default async function Dashboard() {
           </p>
         </Card>
         {credit.tracked > 0 && (
-          <Link href="/utang#available">
+          <Link href="/payments#available">
             <Card className="h-full p-3 hover:bg-muted/40">
               <CardTitle>Available credit</CardTitle>
               <p className="text-lg font-semibold tabular">{formatPeso(credit.available)}</p>
@@ -414,7 +414,7 @@ export default async function Dashboard() {
       </div>
 
       {back.total > 0 && (
-        <Link href={lastDue ? "/utang/plan" : "/utang"}>
+        <Link href={lastDue ? "/utang/plan" : "/payments#utang"}>
           <Card className="grid gap-2 hover:bg-muted/40">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
               <span className="font-medium">Paid back so far</span>

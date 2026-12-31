@@ -226,11 +226,11 @@ export default async function ProfilePage() {
 
       {/* On a computer these are in the sidebar. */}
       <Card className="divide-y divide-border py-1 text-sm lg:hidden">
-        <Link href="/utang#available" className="flex min-h-11 items-center justify-between hover:underline">
+        <Link href="/payments#available" className="flex min-h-11 items-center justify-between hover:underline">
           <span>Available credit and loans</span>
           <span aria-hidden className="text-muted-foreground">→</span>
         </Link>
-        <Link href="/bills" className="flex min-h-11 items-center justify-between hover:underline">
+        <Link href="/payments#bills" className="flex min-h-11 items-center justify-between hover:underline">
           <span>Bills</span>
           <span aria-hidden className="text-muted-foreground">→</span>
         </Link>

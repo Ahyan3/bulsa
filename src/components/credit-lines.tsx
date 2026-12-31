@@ -66,126 +66,108 @@ function PayLineForm({ c, wallets, amount }: { c: CreditLine; wallets: Wallet[];
   );
 }
 
-export function CreditLines({
-  lines,
-  lenders,
-  owed,
-  wallets,
-  today,
-}: {
+/** One credit line on Payments. `lender`: its name. */
+export function CreditLineItem({ c, lender, wallets, today }: { c: CreditLine; lender: string | undefined; wallets: Wallet[]; today: string }) {
+  const used = c.limit_centavos > 0 ? (c.balance_centavos / c.limit_centavos) * 100 : 0;
+  return (
+    <SwipeCard
+      name={c.name}
+      className={CARD}
+      start={[
+        { label: "Edit", icon: "edit", title: `Update ${c.name}`, body: <StatementForm c={c} /> },
+        {
+          label: "Delete",
+          icon: "delete",
+          title: `Delete ${c.name}?`,
+          body: (
+            <DeleteForm action={deleteCreditLine} id={c.id} success="Credit line deleted" button="Delete credit line">
+              Its {formatPeso(c.balance_centavos)} balance leaves your utang. Past payments stay in Activity.
+            </DeleteForm>
+          ),
+        },
+      ]}
+      end={
+        wallets.length > 0 && c.balance_centavos > 0
+          ? [{ label: "Pay all", icon: "pay", title: `Pay all of ${c.name}`, body: <PayLineForm c={c} wallets={wallets} amount={c.balance_centavos} /> }]
+          : []
+      }
+    >
+    <Card className="grid h-full content-start gap-3">
+      <div className="flex items-start gap-3">
+        <BrandLogo name={lender ?? c.name} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium">{c.name}</p>
+          <p className="text-xs text-muted-foreground">
+            {lender}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="font-semibold tabular">{formatPeso(c.balance_centavos)}</p>
+          <p className="text-xs text-muted-foreground tabular">{formatPeso(Math.max(c.limit_centavos - c.balance_centavos, 0))} available</p>
+        </div>
+      </div>
+      <Progress value={used} />
+      <div className="flex min-h-6 items-center justify-between gap-3 text-sm">
+        {c.min_due_centavos > 0 ? (
+          <>
+            <span className="truncate tabular">Minimum {formatPeso(c.min_due_centavos)}</span>
+            <DueBadge date={c.next_due_date} today={today} />
+          </>
+        ) : (
+          <Badge tone="success">{c.balance_centavos > 0 ? "Minimum paid" : "Nothing owed"}</Badge>
+        )}
+      </div>
+      {c.balance_centavos === 0 ? (
+        <PayRowNote>Nothing to pay</PayRowNote>
+      ) : wallets.length === 0 ? (
+        <NoWallets />
+      ) : (
+        <PayLineForm c={c} wallets={wallets} amount={c.min_due_centavos || c.balance_centavos} />
+      )}
+      <FormDialog label="Update or delete" title={c.name} variant="link" className={TAP_TOP}>
+        <StatementForm c={c} />
+        <ActionForm action={deleteCreditLine} success="Credit line deleted" className="mt-2">
+          <input type="hidden" name="id" value={c.id} />
+          <ConfirmButton confirm="Tap again to delete">Delete credit line</ConfirmButton>
+        </ActionForm>
+      </FormDialog>
+    </Card>
+    </SwipeCard>
+  );
+}
+
+export function AddCreditLine({ lines, lenders, owed }: {
   lines: CreditLine[];
   lenders: Lender[];
   /** Lenders with something unpaid. */
   owed: Set<string>;
-  wallets: Wallet[];
-  today: string;
 }) {
-  const lenderName = new Map(lenders.map((l) => [l.id, l.name]));
   const creditLenders = lenders.filter((l) => l.kind === "credit_line");
   const pickable = creditLenders.length ? creditLenders : lenders;
   const used = new Set([...owed, ...lines.map((c) => c.lender_id)]);
-  const totalOwed = lines.reduce((s, c) => s + c.balance_centavos, 0);
-
   return (
-    <section id="credit-lines" className="grid scroll-mt-4 gap-2">
-      <div className="flex items-baseline justify-between">
-        <h2 className="font-semibold">Credit lines</h2>
-        {lines.length > 0 && <span className="text-sm text-muted-foreground tabular">{formatPeso(totalOwed)} owed</span>}
-      </div>
-
-      {lines.map((c) => {
-        const used = c.limit_centavos > 0 ? (c.balance_centavos / c.limit_centavos) * 100 : 0;
-        return (
-          <SwipeCard
-            key={c.id}
-            name={c.name}
-            className={CARD}
-            start={[
-              { label: "Edit", icon: "edit", title: `Update ${c.name}`, body: <StatementForm c={c} /> },
-              {
-                label: "Delete",
-                icon: "delete",
-                title: `Delete ${c.name}?`,
-                body: (
-                  <DeleteForm action={deleteCreditLine} id={c.id} success="Credit line deleted" button="Delete credit line">
-                    Its {formatPeso(c.balance_centavos)} balance leaves your utang. Past payments stay in Activity.
-                  </DeleteForm>
-                ),
-              },
-            ]}
-            end={
-              wallets.length > 0 && c.balance_centavos > 0
-                ? [{ label: "Pay all", icon: "pay", title: `Pay all of ${c.name}`, body: <PayLineForm c={c} wallets={wallets} amount={c.balance_centavos} /> }]
-                : []
-            }
-          >
-          <Card className="grid gap-3">
-            <div className="flex items-start gap-3">
-              <BrandLogo name={lenderName.get(c.lender_id) ?? c.name} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{c.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {lenderName.get(c.lender_id)}
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="font-semibold tabular">{formatPeso(c.balance_centavos)}</p>
-                <p className="text-xs text-muted-foreground tabular">{formatPeso(Math.max(c.limit_centavos - c.balance_centavos, 0))} available</p>
-              </div>
-            </div>
-            <Progress value={used} />
-            <div className="flex min-h-6 items-center justify-between gap-3 text-sm">
-              {c.min_due_centavos > 0 ? (
-                <>
-                  <span className="truncate tabular">Minimum {formatPeso(c.min_due_centavos)}</span>
-                  <DueBadge date={c.next_due_date} today={today} />
-                </>
-              ) : (
-                <Badge tone="success">{c.balance_centavos > 0 ? "Minimum paid" : "Nothing owed"}</Badge>
-              )}
-            </div>
-            {c.balance_centavos === 0 ? (
-              <PayRowNote>Nothing to pay</PayRowNote>
-            ) : wallets.length === 0 ? (
-              <NoWallets />
-            ) : (
-              <PayLineForm c={c} wallets={wallets} amount={c.min_due_centavos || c.balance_centavos} />
-            )}
-            <FormDialog label="Update or delete" title={c.name} variant="link" className={TAP_TOP}>
-              <StatementForm c={c} />
-              <ActionForm action={deleteCreditLine} success="Credit line deleted" className="mt-2">
-                <input type="hidden" name="id" value={c.id} />
-                <ConfirmButton confirm="Tap again to delete">Delete credit line</ConfirmButton>
-              </ActionForm>
-            </FormDialog>
-          </Card>
-          </SwipeCard>
-        );
-      })}
-
-      <FormDialog label="Add credit line (GCredit, Maya Credit)">
-        {lenders.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Add your lenders first, under Add utang.</p>
-        ) : (
-          <ActionForm action={addCreditLine} resetOnSuccess success="Credit line added" className="grid grid-cols-2 gap-3">
-            <ImageAutofill kind="credit_line" />
-            <LogoPicker
-              name="lender_id"
-              label="Lender"
-              placeholder="Choose…"
-              options={pickable.map((l) => ({ value: l.id, label: l.name, hidden: used.has(l.id) }))}
-              hiddenLabel="Show lenders I already use"
-              className="col-span-2"
-            />
-            <Label className="col-span-2">
-              Name
-              <Input name="name" maxLength={60} placeholder="Same as lender" />
-            </Label>
-            <StatementFields />
-            <SubmitButton className="col-span-2">Add credit line</SubmitButton>
-          </ActionForm>
-        )}
-      </FormDialog>
-    </section>
+    <FormDialog label="Add credit line (GCredit, Maya Credit)">
+      {lenders.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Add your lenders first, under Add utang.</p>
+      ) : (
+        <ActionForm action={addCreditLine} resetOnSuccess success="Credit line added" className="grid grid-cols-2 gap-3">
+          <ImageAutofill kind="credit_line" />
+          <LogoPicker
+            name="lender_id"
+            label="Lender"
+            placeholder="Choose…"
+            options={pickable.map((l) => ({ value: l.id, label: l.name, hidden: used.has(l.id) }))}
+            hiddenLabel="Show lenders I already use"
+            className="col-span-2"
+          />
+          <Label className="col-span-2">
+            Name
+            <Input name="name" maxLength={60} placeholder="Same as lender" />
+          </Label>
+          <StatementFields />
+          <SubmitButton className="col-span-2">Add credit line</SubmitButton>
+        </ActionForm>
+      )}
+    </FormDialog>
   );
 }

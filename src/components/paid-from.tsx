@@ -155,7 +155,7 @@ function LaterFields({ lender, later, draft, today, loan }: { lender: PayLaterLe
   );
 }
 
-/** Add something bought to a pay-later lender's monthly bills, from its Utang page. */
+/** Add something bought to a pay-later lender's monthly bills, from its page. */
 export function PurchaseForm({ lender, later, today }: { lender: PayLaterLender; later: PayLater; today: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [draft] = useDraft(box, today);
@@ -188,7 +188,7 @@ export function PurchaseForm({ lender, later, today }: { lender: PayLaterLender;
   );
 }
 
-/** Add a loan to a lender's monthly bills, from its Utang page. */
+/** Add a loan to a lender's monthly bills, from its page. */
 export function LoanForm({ lender, later, wallets, today }: { lender: PayLaterLender; later: PayLater; wallets: Wallet[]; today: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [draft] = useDraft(box, today);

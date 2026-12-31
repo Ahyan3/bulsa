@@ -3,7 +3,7 @@ import { BillAmount, BillPayForm } from "@/components/bill-pay-form";
 import { BrandLogo } from "@/components/brand-logo";
 import { Collapsible } from "@/components/collapsible";
 import { ConfirmButton } from "@/components/confirm-button";
-import { FormDialog, PageActions } from "@/components/modal";
+import { FormDialog } from "@/components/modal";
 import { DueDateField } from "@/components/due-date-field";
 import { DueLines } from "@/components/due-lines";
 import { DeleteForm } from "@/components/delete-form";
@@ -12,20 +12,15 @@ import { SubmitButton } from "@/components/submit-button";
 import { SwipeCard } from "@/components/swipe-card";
 import { CARD, Card, Track } from "@/components/ui/card";
 import { Input, Label, SELECT } from "@/components/ui/input";
-import { billEnds, billPaymentsLeft, billRepeat, billsInMonth } from "@/lib/bills";
+import { billEnds, billPaymentsLeft, billRepeat } from "@/lib/bills";
 import { monthLabel } from "@/lib/budget";
-import { formatDate, manilaToday, now } from "@/lib/dates";
-import { must } from "@/lib/errors";
+import { formatDate } from "@/lib/dates";
 import { centavosToInput, formatPeso } from "@/lib/money";
-import { LoadedAt } from "@/components/connection";
-import { createClient } from "@/lib/supabase/server";
 import { EXPENSE_CATEGORIES, type Bill, type Wallet } from "@/lib/types";
 import { TAP_TOP } from "@/lib/utils";
-import { addBill, deleteBill, undoBillPayment, updateBill } from "../actions";
+import { addBill, deleteBill, undoBillPayment, updateBill } from "@/app/(app)/actions";
 
-export const metadata = { title: "Bills" };
-
-type Payment = { id: string; bill_id: string; amount_centavos: number; occurred_on: string; wallet: { name: string } | null };
+export type BillPayment = { id: string; bill_id: string; amount_centavos: number; occurred_on: string; wallet: { name: string } | null };
 
 function BillFields({ b }: { b?: Bill }) {
   return (
@@ -75,7 +70,7 @@ function EditBill({ b }: { b: Bill }) {
   );
 }
 
-function PaymentList({ payments }: { payments: Payment[] }) {
+function PaymentList({ payments }: { payments: BillPayment[] }) {
   return (
     <ul className="divide-y divide-border text-sm">
       {payments.map((p, n) => (
@@ -101,7 +96,7 @@ function PaymentList({ payments }: { payments: Payment[] }) {
 }
 
 /** Edit, past payments and delete, for one bill. On phones it opens by tapping the bill. */
-function BillDialog({ b, payments }: { b: Bill; payments: Payment[] }) {
+function BillDialog({ b, payments }: { b: Bill; payments: BillPayment[] }) {
   return (
     <FormDialog label="Edit or see payments" title={b.name} variant="link" className={TAP_TOP}>
       <EditBill b={b} />
@@ -121,7 +116,7 @@ function BillDialog({ b, payments }: { b: Bill; payments: Payment[] }) {
 }
 
 /** On phones: swipe right to edit or delete, left for past payments. */
-function BillSwipe({ b, payments, className, children }: { b: Bill; payments: Payment[]; className?: string; children: React.ReactNode }) {
+function BillSwipe({ b, payments, className, children }: { b: Bill; payments: BillPayment[]; className?: string; children: React.ReactNode }) {
   return (
     <SwipeCard
       name={b.name}
@@ -134,7 +129,7 @@ function BillSwipe({ b, payments, className, children }: { b: Bill; payments: Pa
           title: `Delete ${b.name}?`,
           body: (
             <DeleteForm action={deleteBill} id={b.id} success={`${b.name} deleted`} button="Delete bill">
-              It leaves Bills, Safe to spend and your next dues. Past payments stay in Activity.
+              It leaves Payments, Safe to spend and your next dues. Past payments stay in Activity.
             </DeleteForm>
           ),
         },
@@ -154,113 +149,71 @@ function BillSwipe({ b, payments, className, children }: { b: Bill; payments: Pa
   );
 }
 
-export default async function BillsPage() {
-  const supabase = await createClient();
-  const today = manilaToday();
-  const [billRes, payRes, walletRes] = await Promise.all([
-    supabase
-      .from("bills")
-      .select("id,name,amount_centavos,interval_months,interval_days,due_day,next_due_date,payments_total,payments_made,spend_as")
-      .order("next_due_date"),
-    supabase
-      .from("transactions")
-      .select("id,bill_id,amount_centavos,occurred_on,wallet:wallets!transactions_wallet_id_fkey(name)")
-      .not("bill_id", "is", null)
-      .order("created_at", { ascending: false })
-      .order("bill_due_date", { ascending: false }),
-    supabase.from("wallets").select("id,name,type,balance_centavos,archived").eq("archived", false).order("created_at"),
-  ]);
-  const bills = (must(billRes) ?? []) as Bill[];
-  const wallets = (must(walletRes) ?? []) as Wallet[];
-  const payments = new Map<string, Payment[]>();
-  for (const p of (must(payRes) ?? []) as unknown as Payment[]) payments.set(p.bill_id, [...(payments.get(p.bill_id) ?? []), p]);
-
-  const active = bills.filter((b) => billPaymentsLeft(b) !== 0);
-  const done = bills.filter((b) => billPaymentsLeft(b) === 0);
-  const month = billsInMonth(active, today.slice(0, 7));
-
+/** One bill on Payments. `payments`: the ones already made, latest first. */
+export function BillItem({ b, payments, wallets, today }: { b: Bill; payments: BillPayment[]; wallets: Wallet[]; today: string }) {
+  const ends = billEnds(b);
+  const left = billPaymentsLeft(b);
+  const lastPaid = payments[0]?.occurred_on;
   return (
-    <div className="relative grid gap-4 lg:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))]">
-      <LoadedAt at={now()} />
-      <header className="lg:col-span-full lg:mb-2">
-        <h1 className="text-2xl font-bold tracking-tight">Bills</h1>
-        <p className="text-sm text-muted-foreground tabular">
-          {active.length === 0
-            ? "Subscriptions, rent and other things you pay on repeat."
-            : month > 0
-              ? `${formatPeso(month)} still due this month`
-              : "Nothing more due this month"}
-        </p>
-      </header>
+    <BillSwipe b={b} payments={payments} className={CARD}>
+    <Card className="grid h-full content-start gap-3">
+      <DueLines
+        title={b.name}
+        lender={b.name}
+        detail={[billRepeat(b), b.spend_as].filter(Boolean).join(" · ")}
+        amount={<BillAmount bill={b} wallets={wallets} />}
+        date={b.next_due_date}
+        today={today}
+      />
+      <Track paid={b.payments_made} total={b.payments_total}>
+        {left != null && ends ? (
+          <>
+            <span className="truncate">{b.payments_made} of {b.payments_total} paid · {formatPeso(left * b.amount_centavos)} left</span>
+            <span>Ends {monthLabel(ends.slice(0, 7))}</span>
+          </>
+        ) : (
+          <>
+            <span>No end date</span>
+            <span>{lastPaid ? `Last paid ${formatDate(lastPaid)}` : "No payment logged yet"}</span>
+          </>
+        )}
+      </Track>
+      <BillPayForm bill={b} wallets={wallets} />
+      <BillDialog b={b} payments={payments} />
+    </Card>
+    </BillSwipe>
+  );
+}
 
-      <PageActions>
-      <FormDialog label="Add bill" primary>
-        <ActionForm action={addBill} resetOnSuccess className="grid grid-cols-2 gap-3">
-          <BillFields />
-          <SubmitButton className="col-span-2">Add bill</SubmitButton>
-        </ActionForm>
-      </FormDialog>
-      </PageActions>
+export function AddBill() {
+  return (
+    <FormDialog label="Add bill" primary>
+      <ActionForm action={addBill} resetOnSuccess className="grid grid-cols-2 gap-3">
+        <BillFields />
+        <SubmitButton className="col-span-2">Add bill</SubmitButton>
+      </ActionForm>
+    </FormDialog>
+  );
+}
 
-      {active.length === 0 && (
-        <Card className="text-sm text-muted-foreground lg:col-span-full">
-          {done.length > 0 ? "Every bill is finished. Nice." : "No bills yet. Open Add bill to log one. It will count in Safe to spend and Next dues."}
-        </Card>
-      )}
-      {active.map((b) => {
-        const ends = billEnds(b);
-        const left = billPaymentsLeft(b);
-        const lastPaid = payments.get(b.id)?.[0]?.occurred_on;
-        return (
-          <BillSwipe key={b.id} b={b} payments={payments.get(b.id) ?? []} className={CARD}>
-          <Card className="grid h-full content-start gap-3">
-            <DueLines
-              title={b.name}
-              lender={b.name}
-              detail={[billRepeat(b), b.spend_as].filter(Boolean).join(" · ")}
-              amount={<BillAmount bill={b} wallets={wallets} />}
-              date={b.next_due_date}
-              today={today}
-            />
-            <Track paid={b.payments_made} total={b.payments_total}>
-              {left != null && ends ? (
-                <>
-                  <span className="truncate">{b.payments_made} of {b.payments_total} paid · {formatPeso(left * b.amount_centavos)} left</span>
-                  <span>Ends {monthLabel(ends.slice(0, 7))}</span>
-                </>
-              ) : (
-                <>
-                  <span>No end date</span>
-                  <span>{lastPaid ? `Last paid ${formatDate(lastPaid)}` : "No payment logged yet"}</span>
-                </>
-              )}
-            </Track>
-            <BillPayForm bill={b} wallets={wallets} />
+export function FinishedBills({ done, payments }: { done: Bill[]; payments: Map<string, BillPayment[]> }) {
+  return (
+    <Collapsible summary={`Finished (${done.length})`}>
+      <ul className="-mx-4 grid text-sm lg:mx-0 lg:gap-3">
+        {done.map((b) => (
+          <li key={b.id}>
+            <BillSwipe b={b} payments={payments.get(b.id) ?? []}>
+            <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 px-4 lg:min-h-0 lg:px-0">
+            <span className="flex min-w-0 items-center gap-2">
+              <BrandLogo name={b.name} size="sm" />
+              <span className="truncate">{b.name}</span>
+            </span>
             <BillDialog b={b} payments={payments.get(b.id) ?? []} />
-          </Card>
-          </BillSwipe>
-        );
-      })}
-
-      {done.length > 0 && (
-        <Collapsible summary={`Finished (${done.length})`} className="lg:col-span-full">
-          <ul className="-mx-4 grid text-sm lg:mx-0 lg:gap-3">
-            {done.map((b) => (
-              <li key={b.id}>
-                <BillSwipe b={b} payments={payments.get(b.id) ?? []}>
-                <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 px-4 lg:min-h-0 lg:px-0">
-                <span className="flex min-w-0 items-center gap-2">
-                  <BrandLogo name={b.name} size="sm" />
-                  <span className="truncate">{b.name}</span>
-                </span>
-                <BillDialog b={b} payments={payments.get(b.id) ?? []} />
-                </div>
-                </BillSwipe>
-              </li>
-            ))}
-          </ul>
-        </Collapsible>
-      )}
-    </div>
+            </div>
+            </BillSwipe>
+          </li>
+        ))}
+      </ul>
+    </Collapsible>
   );
 }
