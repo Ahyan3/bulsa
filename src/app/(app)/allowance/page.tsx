@@ -138,6 +138,7 @@ export default async function AllowancePage() {
         <SwipeCard
           key={a.id}
           name={a.name}
+          fill
           className={CARD}
           start={[
             { label: "Edit", icon: "edit", title: `Edit ${a.name}`, body: <EditAllowance a={a} {...fieldProps} /> },

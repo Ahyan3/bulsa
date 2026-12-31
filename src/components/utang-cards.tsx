@@ -47,6 +47,7 @@ export function UtangItem({ r, wallets, today }: { r: UtangRow; wallets: Wallet[
   return (
     <SwipeCard
       name={r.title}
+      fill
       className={CARD}
       start={[
         { label: "Edit", icon: "edit", title: "Rename", body: <RenameUtangForm id={r.id} title={r.title} /> },

@@ -72,6 +72,7 @@ export function CreditLineItem({ c, lender, wallets, today }: { c: CreditLine; l
   return (
     <SwipeCard
       name={c.name}
+      fill
       className={CARD}
       start={[
         { label: "Edit", icon: "edit", title: `Update ${c.name}`, body: <StatementForm c={c} /> },
