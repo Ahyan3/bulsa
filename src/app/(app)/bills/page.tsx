@@ -121,10 +121,11 @@ function BillDialog({ b, payments }: { b: Bill; payments: Payment[] }) {
 }
 
 /** On phones: swipe right to edit or delete, left for past payments. */
-function BillSwipe({ b, payments, className, children }: { b: Bill; payments: Payment[]; className?: string; children: React.ReactNode }) {
+function BillSwipe({ b, payments, fill, className, children }: { b: Bill; payments: Payment[]; fill?: boolean; className?: string; children: React.ReactNode }) {
   return (
     <SwipeCard
       name={b.name}
+      fill={fill}
       className={className}
       start={[
         { label: "Edit", icon: "edit", title: `Edit ${b.name}`, body: <EditBill b={b} /> },
@@ -212,7 +213,7 @@ export default async function BillsPage() {
         const left = billPaymentsLeft(b);
         const lastPaid = payments.get(b.id)?.[0]?.occurred_on;
         return (
-          <BillSwipe key={b.id} b={b} payments={payments.get(b.id) ?? []} className={CARD}>
+          <BillSwipe key={b.id} b={b} payments={payments.get(b.id) ?? []} fill className={CARD}>
           <Card className="grid h-full content-start gap-3">
             <DueLines
               title={b.name}

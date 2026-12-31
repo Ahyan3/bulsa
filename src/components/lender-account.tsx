@@ -36,6 +36,7 @@ export function LenderCard({ id, name, bills, wallets, today }: { id: string; na
   return (
     <SwipeCard
       name={name}
+      fill
       className={CARD}
       start={[
         { label: "Edit", icon: "edit", title: `Edit ${name} bills`, body: <EditBillsForm utangId={id} bills={unpaid} /> },
