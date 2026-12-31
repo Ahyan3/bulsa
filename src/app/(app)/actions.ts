@@ -15,6 +15,7 @@ import { planInstallments } from "@/lib/schedule";
 import { isPayLater, LATER_PREFIX } from "@/lib/paylater";
 import { daysText, formatDate, manilaToday, nextPayday } from "@/lib/dates";
 import { dayOf, fitting, isOff, payProblems } from "@/lib/pay-check";
+import { readJobs } from "@/lib/pay-jobs";
 import { limitState, spendByMonth, type Limits } from "@/lib/spending";
 import { plural } from "@/lib/utils";
 
@@ -474,6 +475,21 @@ export async function setCategoryLimits(_prev: ActionState, fd: FormData): Promi
     const userId = data?.claims?.sub;
     if (!userId) throw new FormError("You've been signed out. Sign in again.");
     check((await supabase.from("settings").upsert({ user_id: userId, category_limits: limits, updated_at: new Date().toISOString() })).error);
+    refresh();
+  });
+}
+
+/** Which pay covers utang, each bill, and food. */
+export async function setPayJobs(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const day = (key: string) => (str(fd, key) ? Number(str(fd, key)) : null);
+    const bills = Object.fromEntries([...fd.keys()].filter((k) => k.startsWith("bill-") && str(fd, k)).map((k) => [k.slice(5), day(k)]));
+    const supabase = await createClient();
+    const { data } = await supabase.auth.getClaims();
+    const userId = data?.claims?.sub;
+    if (!userId) throw new FormError("You've been signed out. Sign in again.");
+    const pay_jobs = readJobs({ utang: day("utang"), food: day("food"), bills });
+    check((await supabase.from("settings").upsert({ user_id: userId, pay_jobs, updated_at: new Date().toISOString() })).error);
     refresh();
   });
 }
