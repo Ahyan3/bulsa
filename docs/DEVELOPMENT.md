@@ -34,7 +34,7 @@ How each part of Bulsa works, where its code is, and the rules to keep when chan
 - When emails stop (`src/lib/email-status.ts`): the daily run signs in to Gmail even with nothing to send, and notes the result (`note_email_check`, `note_email`; tables in the `private` schema). Home reads it with `email_status` and warns when Gmail refused the app password, couldn't be reached, no run finished since yesterday, or an email to you failed. After fixing it, the warning goes with the next run at 9 AM.
 - Profile: name, monthly salary, utang cap % and savings %. The cap warns before new utang goes over it (0% is no cap), and "Auto" allowances get salary − this month's dues and bills − savings, split per payout.
 - Available credit/loan: set each lender's limit; available = limit − what you owe that lender.
-- Pickers and add/edit forms open in a dialog (`src/components/modal.tsx`). Only Escape, the X or a finished save closes one; a click outside does nothing, except on pickers (`picker`). The lender picker hides lenders you still owe, behind one tap.
+- Pickers and add/edit forms open in a dialog (`src/components/modal.tsx`). Only Escape, the X, a pick or a finished save closes one; a click outside does nothing. The lender picker hides lenders you still owe, behind one tap.
 - Bank, e-wallet and lender logos, matched by name (`src/lib/brands.ts`, files in `public/brands/`). Unknown names show initials.
 - Paid back so far: how much of all loans and installments is paid, with confetti when one is finished.
 - Light / Dark / Auto theme, saved per device.
